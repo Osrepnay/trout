@@ -7,10 +7,11 @@ module Trout.Game.MoveGen.Sliding.Magics
   )
 where
 
+import Data.Bits ((!>>.))
 import Data.Vector.Primitive (Vector)
 import Data.Vector.Primitive qualified as V
 import Data.Word (Word64)
-import Trout.Bitboard (Bitboard, (!>>.))
+import Trout.Bitboard (Bitboard)
 
 bishopMagics :: Vector Word64
 bishopMagics =

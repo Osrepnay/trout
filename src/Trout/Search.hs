@@ -24,6 +24,7 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Maybe (MaybeT (MaybeT), hoistMaybe, runMaybeT)
 import Control.Monad.Trans.Reader (ReaderT, ask)
 import Data.Bifunctor (first)
+import Data.Bits (clearBit, countTrailingZeros, (.&.), (.|.))
 import Data.Foldable (maximumBy, traverse_)
 import Data.Functor (($>), (<&>))
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
@@ -36,7 +37,7 @@ import Data.Vector.Primitive.Mutable (IOVector)
 import Data.Vector.Primitive.Mutable qualified as MV
 import Data.Word (Word64)
 import GHC.Clock (getMonotonicTimeNSec)
-import Trout.Bitboard (Bitboard, clearBit, countTrailingZeros, (.&.), (.|.))
+import Trout.Bitboard (Bitboard)
 import Trout.Game
   ( Game (..),
     allDisquiets,

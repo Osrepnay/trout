@@ -87,3 +87,4 @@ adaptive pieceWorth
 fix aspiration windows for mate scores (minor i think because exponential)
 more history penaltying (on alpha raise, lmp)
 nmp depth guard, again
+incremental everything

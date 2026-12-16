@@ -22,7 +22,6 @@ module Trout.Bitboard
     fileF,
     fileG,
     fileH,
-    module Data.Bits,
   )
 where
 

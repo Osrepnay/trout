@@ -22,14 +22,21 @@ module Trout.Game.MoveGen
   )
 where
 
+import Data.Bits
+  ( clearBit,
+    complement,
+    countTrailingZeros,
+    setBit,
+    (!<<.),
+    (!>>.),
+    (.&.),
+    (.|.),
+  )
 import Data.Functor ((<&>))
 import Data.Vector.Primitive (Vector, unsafeIndex)
 import Data.Vector.Primitive qualified as V
 import Trout.Bitboard
   ( Bitboard,
-    clearBit,
-    complement,
-    countTrailingZeros,
     fileA,
     fileH,
     fromSqs,
@@ -39,12 +46,7 @@ import Trout.Bitboard
     rank5,
     rank6,
     rank8,
-    setBit,
     xyToSq,
-    (!<<.),
-    (!>>.),
-    (.&.),
-    (.|.),
   )
 import Trout.Game.Move (Move (..), SpecialMove (..))
 import Trout.Game.MoveGen.Sliding.Magic
@@ -136,8 +138,8 @@ pawnsMoves enPSq White block myBlock pawnBB =
           ( pawnBB
               .&. rank5
               .&. 0
-              `setBit` (enP - 1)
-              `setBit` (enP + 1)
+                `setBit` (enP - 1)
+                `setBit` (enP + 1)
           )
       Nothing -> id
 pawnsMoves enPSq Black block myBlock pawnBB =
@@ -179,8 +181,8 @@ pawnsMoves enPSq Black block myBlock pawnBB =
           ( pawnBB
               .&. rank4
               .&. 0
-              `setBit` (enP - 1)
-              `setBit` (enP + 1)
+                `setBit` (enP - 1)
+                `setBit` (enP + 1)
           )
       Nothing -> id
 {-# INLINE pawnsMoves #-}
@@ -227,8 +229,8 @@ pawnsDisquiets enPSq White block myBlock pawnBB =
           ( pawnBB
               .&. rank5
               .&. 0
-              `setBit` (enP - 1)
-              `setBit` (enP + 1)
+                `setBit` (enP - 1)
+                `setBit` (enP + 1)
           )
       Nothing -> id
 pawnsDisquiets enPSq Black block myBlock pawnBB =
@@ -266,8 +268,8 @@ pawnsDisquiets enPSq Black block myBlock pawnBB =
           ( pawnBB
               .&. rank4
               .&. 0
-              `setBit` (enP - 1)
-              `setBit` (enP + 1)
+                `setBit` (enP - 1)
+                `setBit` (enP + 1)
           )
       Nothing -> id
 {-# INLINE pawnsDisquiets #-}

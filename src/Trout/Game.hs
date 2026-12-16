@@ -14,23 +14,25 @@ module Trout.Game
 where
 
 import Control.Monad (guard)
+import Data.Bits
+  ( complement,
+    countTrailingZeros,
+    popCount,
+    (!<<.),
+    (!>>.),
+    (.&.),
+    (.^.),
+    (.|.),
+  )
 import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HM
 import Data.Int (Int16)
 import Data.Maybe (isJust)
 import Data.Vector.Primitive ((!))
 import Trout.Bitboard
-  ( complement,
-    countTrailingZeros,
-    fileA,
+  ( fileA,
     fileH,
-    popCount,
     toSqs,
-    (!<<.),
-    (!>>.),
-    (.&.),
-    (.^.),
-    (.|.),
   )
 import Trout.Game.Board
   ( Board (..),
@@ -217,12 +219,12 @@ squareAttackers color pieces sq =
             (sqSet .&. complement fileA)
               !>>. 9
               .|. (sqSet .&. complement fileH)
-              !>>. 7
+                !>>. 7
           Black ->
             (sqSet .&. complement fileA)
               !<<. 7
               .|. (sqSet .&. complement fileH)
-              !<<. 9
+                !<<. 9
     knightAttackers = knightTable ! sq .&. getOppPieces Knight
     blockers = occupancy pieces
     bishopSqs = bishopMovesMagic blockers sq
@@ -253,12 +255,12 @@ inCheck color pieces =
             (king .&. complement fileA)
               !>>. 9
               .|. (king .&. complement fileH)
-              !>>. 7
+                !>>. 7
           Black ->
             (king .&. complement fileA)
               !<<. 7
               .|. (king .&. complement fileH)
-              !<<. 9
+                !<<. 9
     knightAttackers = knightTable ! kingSq .&. getOppPieces Knight
     blockers = occupancy pieces
     bishopSqs = bishopMovesMagic blockers kingSq

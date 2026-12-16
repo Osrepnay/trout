@@ -6,24 +6,26 @@ module Trout.Game.MoveGen.Sliding.Magic
   )
 where
 
+import Data.Bits
+  ( bit,
+    clearBit,
+    complement,
+    countTrailingZeros,
+    (!<<.),
+    (!>>.),
+    (.&.),
+    (.|.),
+  )
 import Data.Functor ((<&>))
 import Data.Vector.Primitive (Vector, unsafeIndex, (//))
 import Data.Vector.Primitive qualified as V
 import Data.Word (Word64)
 import Trout.Bitboard
   ( Bitboard,
-    bit,
-    clearBit,
-    complement,
-    countTrailingZeros,
     fileA,
     fileH,
     rank1,
     rank8,
-    (!<<.),
-    (!>>.),
-    (.&.),
-    (.|.),
   )
 import Trout.Game.MoveGen.Sliding.Classic
   ( bishopMovesClassic,

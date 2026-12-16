@@ -16,13 +16,18 @@ module Trout.Search.Eval
   )
 where
 
-import Data.Bits ((!>>.))
+import Data.Bits
+  ( countLeadingZeros,
+    countTrailingZeros,
+    popCount,
+    (!>>.),
+    (.&.),
+    (.|.),
+  )
 import Data.Maybe (catMaybes, fromMaybe)
 import Data.Vector.Primitive qualified as PV
 import Trout.Bitboard
   ( Bitboard,
-    countLeadingZeros,
-    countTrailingZeros,
     fileA,
     fileB,
     fileC,
@@ -31,7 +36,6 @@ import Trout.Bitboard
     fileF,
     fileG,
     fileH,
-    popCount,
     rank1,
     rank2,
     rank3,
@@ -40,8 +44,6 @@ import Trout.Bitboard
     rank6,
     rank7,
     rank8,
-    (.&.),
-    (.|.),
   )
 import Trout.Game (Game (..), mobility)
 import Trout.Game.Board (Board (..), Pieces, colorOccupancy, pieceBitboard, pieceTypeBitboard)

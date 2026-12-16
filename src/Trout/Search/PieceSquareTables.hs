@@ -15,9 +15,10 @@ module Trout.Search.PieceSquareTables
   )
 where
 
+import Data.Bits ((.^.))
 import Data.Vector.Primitive (Vector)
 import Data.Vector.Primitive qualified as V
-import Trout.Bitboard (Bitboard, foldSqs, (.^.))
+import Trout.Bitboard (Bitboard, foldSqs)
 import Trout.Piece (PieceType (..))
 
 pawnMPST :: Vector Int

@@ -2,6 +2,7 @@ module Trout.Fen.Parse (parseFen, readFen, Fen (..), fenToGame) where
 
 import Control.Applicative ((<|>))
 import Data.Bifunctor (first)
+import Data.Bits ((.|.))
 import Data.Char (digitToInt, isDigit, ord)
 import Data.Functor (($>), (<&>))
 import Data.HashMap.Strict qualified as HM
@@ -10,7 +11,6 @@ import Text.Parsec (char, oneOf, parse, spaces)
 import Text.Parsec.Char (digit)
 import Text.Parsec.Combinator (many1)
 import Text.Parsec.String (Parser)
-import Trout.Bitboard ((.|.))
 import Trout.Game (Game (..), mkBoard)
 import Trout.Game.Board (Castling (..), Pieces, addPiece, emptyPieces)
 import Trout.Piece (Color (Black, White), Piece (..), PieceType (..))

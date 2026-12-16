@@ -6,18 +6,10 @@ module Trout.Game.MoveGen.Sliding.Classic
   )
 where
 
+import Data.Bits (complement, countLeadingZeros, countTrailingZeros, (.&.), (.|.))
 import Data.Vector.Primitive (Vector, (!))
 import Data.Vector.Primitive qualified as V
-import Trout.Bitboard
-  ( Bitboard,
-    complement,
-    countLeadingZeros,
-    countTrailingZeros,
-    fromSqs,
-    xyToSq,
-    (.&.),
-    (.|.),
-  )
+import Trout.Bitboard (Bitboard, fromSqs, xyToSq)
 
 xyInBoard :: (Int, Int) -> Bool
 xyInBoard (x, y) = 0 <= x && 0 <= y && x < 8 && y < 8
