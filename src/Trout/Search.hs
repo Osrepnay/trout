@@ -689,9 +689,17 @@ aspirate :: Int16 -> Int -> Game -> ReaderT SearchEnv IO (Int, [Move])
 aspirate depth !initialGuess !game =
   go initialGuess initialGuess initialMargin initialMargin
   where
+    -- tuned for speed, which might be theoretically problematic
+    -- but the idea is that aspiration windows should arrive at more-or-less
+    -- the same value, independent of iterations taken/bounds used
     initialMargin
-      | depth <= 0 = abs initialGuess + winWorth + 1
-      | otherwise = max 5 (300 `quot` fromIntegral depth)
+      | depth <= 1 = abs initialGuess + winWorth + 1
+      | depth == 2 = 200
+      | depth == 3 = 50
+      | depth == 4 = 40
+      | depth == 5 = 20
+      | depth == 6 = 15
+      | otherwise = 10
     go :: Int -> Int -> Int -> Int -> ReaderT SearchEnv IO (Int, [Move])
     go lowerBound upperBound lowerMargin upperMargin = do
       (result, pvLine) <-
