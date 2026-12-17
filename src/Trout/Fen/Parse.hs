@@ -123,13 +123,13 @@ readFen = first show . parse parseFen ""
 fenToGame :: Fen -> Game
 fenToGame fen =
   Game
-    ( fenFullmove fen * 2
+    (fenHalfmove fen)
+    ( (fenFullmove fen - 1) * 2
         + ( if fenTurn fen == White
-              then -1
-              else 0
+              then 0
+              else 1
           )
     )
-    (fenHalfmove fen)
     HM.empty
     ( mkBoard
         (fenPieces fen)
