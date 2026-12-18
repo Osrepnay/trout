@@ -5,7 +5,7 @@ module Trout.Game
     startingGame,
     isDrawn,
     allMoves,
-    allDisquiets,
+    allUnquiets,
     mobility,
     squareAttackers,
     inCheck,
@@ -162,8 +162,8 @@ allMoves (Board pieces castling enPassant turn _) =
     pieceBB = ($ pieces) . pieceBitboard . Piece turn
     moveSqs mover = mapOnes (mover block myBlock)
 
-allDisquiets :: Board -> [Move]
-allDisquiets (Board pieces _ enPassant turn _) =
+allUnquiets :: Board -> [Move]
+allUnquiets (Board pieces _ enPassant turn _) =
   pawnsDisquiets enPassant turn block myBlock (pieceBB Pawn) $
     concatDL
       ( moveSqs knightCaptures (pieceBB Knight) $
