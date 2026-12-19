@@ -9,7 +9,7 @@ where
 import Control.Monad (replicateM)
 import Control.Monad.Trans.State.Strict (State, evalState, state)
 import Data.Bits ((!<<.), (!>>.), (.^.))
-import Data.Vector.Primitive (Vector, (!))
+import Data.Vector.Primitive (Vector)
 import Data.Vector.Primitive qualified as V
 import Trout.Piece (Color (..), PieceType (..))
 
@@ -40,7 +40,7 @@ castleZobrists = V.slice (12 * 64) 16 allOfThem
 
 -- is white?
 playingZobrist :: Int
-playingZobrist = allOfThem ! (12 * 64 + 16)
+playingZobrist = allOfThem `V.unsafeIndex` (12 * 64 + 16)
 
 enPassantZobrists :: Vector Int
 enPassantZobrists = V.slice (12 * 64 + 16 + 1) 8 allOfThem

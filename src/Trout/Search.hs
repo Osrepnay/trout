@@ -32,7 +32,7 @@ import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Int (Int16)
 import Data.List (sortBy, (!?))
 import Data.Maybe (fromJust, fromMaybe, isNothing, listToMaybe)
-import Data.Vector.Primitive ((!))
+import Data.Vector.Primitive qualified as PV
 import Data.Vector.Primitive.Mutable (IOVector)
 import Data.Vector.Primitive.Mutable qualified as MV
 import Data.Word (Word64)
@@ -86,7 +86,7 @@ addHistory history bonus key =
     key
 
 getHistory :: HistoryTable -> Int -> IO Int
-getHistory = MV.read
+getHistory = MV.unsafeRead
 
 decayHistory :: HistoryTable -> IO ()
 decayHistory history =
@@ -179,9 +179,9 @@ staticExchEval :: Board -> Int -> PieceType -> Int
 staticExchEval !board !sq = go (boardTurn board) occ
   where
     occ = occupancy (boardPieces board)
-    pawnAtt c = pawnCaptureTable c ! sq
-    knightAtt = knightTable ! sq
-    kingAtt = kingTable ! sq
+    pawnAtt c = pawnCaptureTable c `PV.unsafeIndex` sq
+    knightAtt = knightTable `PV.unsafeIndex` sq
+    kingAtt = kingTable `PV.unsafeIndex` sq
     pieces = boardPieces board
 
     go :: Color -> Bitboard -> PieceType -> Int

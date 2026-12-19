@@ -99,7 +99,7 @@ passerRows color pawns oppPawns =
             hasPawn = pawnSq >= 0 && pawnSq < 64
             pawnRow = pawnSq `quot` 8
             decoloredRow = if color == White then pawnRow else 7 - pawnRow
-         in if hasPawn && (neighbors .&. activeMasks PV.! pawnRow .&. oppPawns) == 0
+         in if hasPawn && (neighbors .&. activeMasks `PV.unsafeIndex` pawnRow .&. oppPawns) == 0
               then Just decoloredRow
               else Nothing
     )
@@ -187,12 +187,12 @@ eval board =
             * mobility board (Piece c p)
         | c <- [White, Black],
           (p, mgMult, egMult) <-
-            [ (Pawn, mobilityMults PV.! 0, mobilityMults PV.! 1),
-              (Knight, mobilityMults PV.! 2, mobilityMults PV.! 3),
-              (Bishop, mobilityMults PV.! 4, mobilityMults PV.! 5),
-              (Rook, mobilityMults PV.! 6, mobilityMults PV.! 7),
-              (Queen, mobilityMults PV.! 8, mobilityMults PV.! 9),
-              (King, mobilityMults PV.! 10, mobilityMults PV.! 11)
+            [ (Pawn, mobilityMults `PV.unsafeIndex` 0, mobilityMults `PV.unsafeIndex` 1),
+              (Knight, mobilityMults `PV.unsafeIndex` 2, mobilityMults `PV.unsafeIndex` 3),
+              (Bishop, mobilityMults `PV.unsafeIndex` 4, mobilityMults `PV.unsafeIndex` 5),
+              (Rook, mobilityMults `PV.unsafeIndex` 6, mobilityMults `PV.unsafeIndex` 7),
+              (Queen, mobilityMults `PV.unsafeIndex` 8, mobilityMults `PV.unsafeIndex` 9),
+              (King, mobilityMults `PV.unsafeIndex` 10, mobilityMults `PV.unsafeIndex` 11)
             ]
         ]
 

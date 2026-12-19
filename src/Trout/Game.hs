@@ -28,7 +28,8 @@ import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HM
 import Data.Int (Int16)
 import Data.Maybe (isJust)
-import Data.Vector.Primitive ((!))
+import Data.Vector.Primitive (Prim)
+import Data.Vector.Primitive qualified as PV
 import Trout.Bitboard
   ( fileA,
     fileH,
@@ -81,6 +82,10 @@ import Trout.Piece
     PieceType (..),
     other,
   )
+
+-- convenience, but TODO remove
+(!) :: (Prim a) => PV.Vector a -> Int -> a
+vec ! i = PV.unsafeIndex vec i
 
 data Game = Game
   { gameHalfmove :: !Int16,

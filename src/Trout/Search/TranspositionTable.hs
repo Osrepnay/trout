@@ -108,7 +108,7 @@ basicInsert board entry vec =
 lookup :: Board -> IOTranspositionTable -> IO (Maybe TTEntry)
 lookup board vec =
   checkEntry
-    <$> MSV.read
+    <$> MSV.unsafeRead
       vec
       (toKey (hash board) (MSV.length vec))
   where
@@ -119,7 +119,7 @@ lookup board vec =
 
 -- also returns if wrong hash
 slotLookup :: Board -> IOTranspositionTable -> IO (Maybe (Bool, TTEntry))
-slotLookup board vec = fmap (first (== hash board)) <$> MSV.read vec (toKey (hash board) (MSV.length vec))
+slotLookup board vec = fmap (first (== hash board)) <$> MSV.unsafeRead vec (toKey (hash board) (MSV.length vec))
 
 insert :: Board -> TTEntry -> IOTranspositionTable -> IO ()
 insert board entry vec = do
