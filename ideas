@@ -88,6 +88,7 @@ adaptive pieceWorth
 fix aspiration windows for mate scores (minor i think because exponential)
 more history penaltying (on alpha raise, lmp)
 nmp depth guard, again
+
 incremental everything
 megaparsec/text
 staged movegen
@@ -99,3 +100,4 @@ fix storables
 rename sStack
 verify foldl' s (fusion)
 recheck storable instances
+correct for full hash collisions

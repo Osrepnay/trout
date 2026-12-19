@@ -30,8 +30,8 @@ import Data.Function (on)
 import Data.Functor (($>), (<&>))
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Int (Int16, Int32)
-import Data.List (sortBy, (!?))
-import Data.Maybe (fromJust, fromMaybe, isNothing, listToMaybe)
+import Data.List (sortBy, (!?), (\\))
+import Data.Maybe (fromJust, fromMaybe, isNothing, listToMaybe, maybeToList)
 import Data.Vector.Primitive qualified as PV
 import Data.Vector.Primitive.Mutable (IOVector)
 import Data.Vector.Primitive.Mutable qualified as MV
@@ -370,14 +370,13 @@ isMoveQuiet board move = case moveSpecial move of
   Normal -> isNothing (getPiece (moveTo move) (boardPieces board))
   _ -> True -- pawn double move, castling are both quiet
 
-scoreMoves :: Board -> [Move] -> ReaderT SearchEnv IO [(MoveScore, Move)]
-scoreMoves board moves = do
+sortMoves :: Board -> [Move] -> ReaderT SearchEnv IO [(MoveScore, Move)]
+sortMoves board moves = do
   SearchEnv {sEnvTT = tt} <- ask
-  ttMaybeMove <- lift $ fmap entryMove <$> TT.lookup board tt
-  flip traverse moves $ \m ->
+  ttMoves <- lift $ filter (/= NullMove) . maybeToList . fmap entryMove <$> TT.lookup board tt
+  rest <- fmap (sortBy (flip (compare `on` fst))) $ flip traverse (moves \\ ttMoves) $ \m ->
     fmap ((,m) . fromJust) $ runMaybeT $ do
       let isQuiet = isMoveQuiet board m
-      let tryTT = ttMaybeMove >>= \ttm -> if ttm == m then Just TTScore else Nothing
       let tryHist =
             if isQuiet
               then do
@@ -387,7 +386,8 @@ scoreMoves board moves = do
                     getHistory history (historyIdx (boardTurn board) m)
               else pure Nothing
       let trySEE = SEEScore <$> seeOfUnquiet board m
-      hoistMaybe tryTT <|> MaybeT tryHist <|> hoistMaybe trySEE
+      MaybeT tryHist <|> hoistMaybe trySEE
+  pure $ ((TTScore,) <$> ttMoves) ++ rest
 
 -- parameter-changing zone (it's just check extensions for now)
 search :: SearchState -> ReaderT SearchEnv IO (Int32, [Move])
@@ -449,9 +449,7 @@ searchInner
         case prunes of
           Just pruneScore -> pure (pruneScore, [])
           Nothing -> do
-            scoredMoves <-
-              sortBy (flip (compare `on` fst))
-                <$> scoreMoves board (allMoves board)
+            scoredMoves <- sortMoves board (allMoves board)
             (score, pvLine) <- go 0 scoredMoves [] Nothing
             let move = fromMaybe NullMove (listToMaybe pvLine)
             let nodeResult = mkNodeResult alpha beta score
