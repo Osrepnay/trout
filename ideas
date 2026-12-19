@@ -34,7 +34,6 @@ make eval take a board instead of a game (it's like the same benchmarkwise so ba
 mobility in pst tuner (+50 elo)
 kill worthiness for pieces because of desync with psts (cleaner but nada)
 fix killer/history insertion criteria (maybe slight improvement, but not super important)
-staged movegen (huge fail)
 history leniency if move was a killer (basically nothing)
 drop killer count to 2 (small increase? thought it was higher but i accidentally grouped two changes)
 localize killers (very small to nothing)
@@ -44,6 +43,9 @@ futility margin adjustment (-10elo)
 fix tuner normalization (basically nothing, maybe very slightly positive?)
 disable tt cutoff in pv node (didn't finish but very small if anything (4, 5elo?))
 attempt lmr/pvs researching with a null window/full depth first before full window/full depth (again not a full test, but doesn't seem to have much)
+mutable stack (slower)
+retry improving heuristic (good?)
+history pruning (mid)
 
 todo
 bail aspiration
@@ -53,7 +55,6 @@ see pruning (pzchessbot inspo)
 quiescence checkmate detection
 quadratic futility
 stronger eval
-retry improving heuristic
 multicut
 make tuner support epd based pgns
 clean up tuner, allow multiple learning rates
@@ -88,3 +89,12 @@ fix aspiration windows for mate scores (minor i think because exponential)
 more history penaltying (on alpha raise, lmp)
 nmp depth guard, again
 incremental everything
+megaparsec/text
+staged movegen
+lazy mapones
+move soring laziness
+NullMove completeness
+mapOnes toSqs eval
+fix storables
+rename sStack
+verify foldl' s (fusion)

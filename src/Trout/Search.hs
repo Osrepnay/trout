@@ -25,13 +25,13 @@ import Control.Monad.Trans.Maybe (MaybeT (MaybeT), hoistMaybe, runMaybeT)
 import Control.Monad.Trans.Reader (ReaderT, ask)
 import Data.Bifunctor (first)
 import Data.Bits (clearBit, countTrailingZeros, (.&.), (.|.))
-import Data.Foldable (maximumBy, traverse_)
+import Data.Foldable (traverse_)
+import Data.Function (on)
 import Data.Functor (($>), (<&>))
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Int (Int16)
-import Data.List ((!?))
+import Data.List (sortBy, (!?))
 import Data.Maybe (fromJust, fromMaybe, isNothing, listToMaybe)
-import Data.Ord (comparing)
 import Data.Vector.Primitive ((!))
 import Data.Vector.Primitive.Mutable (IOVector)
 import Data.Vector.Primitive.Mutable qualified as MV
@@ -266,19 +266,6 @@ seeOfQuiet !board move
     newPieces = addPiece mover (moveTo move) (removePiece (moveFrom move) pieces)
     newBoard = board {boardPieces = newPieces, boardTurn = other (boardTurn board)}
 
-removeSingle :: (Eq a) => a -> [a] -> [a]
-removeSingle _ [] = []
-removeSingle r (x : xs)
-  | r == x = xs
-  | otherwise = x : removeSingle r xs
-
--- selection for move ordering
-singleSelect :: (Ord a) => [(a, Move)] -> ((a, Move), [(a, Move)])
-singleSelect moves = (best, removeSingle best moves)
-  where
-    best = maximumBy (comparing fst) moves
-{-# SPECIALIZE singleSelect :: [(MoveScore, Move)] -> ((MoveScore, Move), [(MoveScore, Move)]) #-}
-
 quieSearch :: Int -> Int -> Game -> ReaderT SearchEnv IO Int
 quieSearch !alpha !beta !game = do
   incNodecount
@@ -295,9 +282,10 @@ quieSearch !alpha !beta !game = do
         else
           go
             staticEval
-            ( filter
-                ((>= 0) . fst)
-                ((\m -> (scoreMove m, m)) <$> allUnquiets board)
+            ( sortBy (flip (compare `on` fst)) $
+                filter
+                  ((>= 0) . fst)
+                  ((\m -> (scoreMove m, m)) <$> allUnquiets board)
             )
   where
     board = gameBoard game
@@ -317,7 +305,7 @@ quieSearch !alpha !beta !game = do
           else go (max score bestScore) movesRest
       Nothing -> go bestScore movesRest
       where
-        ((_, move), movesRest) = singleSelect moves
+        ((_, move) : movesRest) = moves
 
 -- distinct from searchenv, what??
 -- everything that doesn't need to be persistent between siblings
@@ -461,7 +449,9 @@ searchInner
         case prunes of
           Just pruneScore -> pure (pruneScore, [])
           Nothing -> do
-            scoredMoves <- scoreMoves board (allMoves board)
+            scoredMoves <-
+              sortBy (flip (compare `on` fst))
+                <$> scoreMoves board (allMoves board)
             (score, pvLine) <- go 0 scoredMoves [] Nothing
             let move = fromMaybe NullMove (listToMaybe pvLine)
             let nodeResult = mkNodeResult alpha beta score
@@ -650,7 +640,7 @@ searchInner
           -- max of alpha and best;
           -- what alpha would be in a fail-hard search
           trueAlpha = maybe alpha (max alpha . fst) best
-          ((moveScore, move), movesRest) = singleSelect moves
+          ((moveScore, move) : movesRest) = moves
           isQuiet = isMoveQuiet board move
           -- we won't ever want to not append to this when the move is quiet
           -- because if it does fail high, we never call go again
