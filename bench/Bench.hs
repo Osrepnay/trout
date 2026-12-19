@@ -3,7 +3,7 @@
 import Control.DeepSeq (NFData (rnf))
 import Control.Monad.Trans.Reader (runReaderT)
 import Criterion.Main
-import Data.Int (Int16)
+import Data.Int (Int16, Int32)
 import Data.Maybe
 import Foreign.Storable (sizeOf)
 import Trout.Game
@@ -27,7 +27,7 @@ main = do
 createEnv :: IO SearchEnv
 createEnv = newEnv (16000000 `quot` sizeOf (undefined :: TTEntry))
 
-bestMoveWrapper :: Int16 -> Game -> SearchEnv -> IO Int
+bestMoveWrapper :: Int16 -> Game -> SearchEnv -> IO Int32
 bestMoveWrapper depth game searchEnv =
   flip runReaderT searchEnv $
     last . fmap fst <$> traverse (\d -> bestMove d game) [1 .. depth]

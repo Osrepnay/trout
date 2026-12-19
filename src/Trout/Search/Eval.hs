@@ -24,6 +24,7 @@ import Data.Bits
     (.&.),
     (.|.),
   )
+import Data.Int (Int32)
 import Data.Maybe (catMaybes, fromMaybe)
 import Data.Vector.Primitive qualified as PV
 import Trout.Bitboard
@@ -54,21 +55,23 @@ import Trout.Search.PieceSquareTables (pstEval)
 -- 24: all pieces, 0: none
 -- pawns don't count, bishops and knights count 1, rooks 2, queens 4
 -- taken from pesto/ethereal/fruit
-totalMaterialScore :: Board -> Int
+totalMaterialScore :: Board -> Int32
 totalMaterialScore board =
-  popCount (pieceTypeBitboard Knight pieces .|. pieceTypeBitboard Bishop pieces)
-    + 2 * popCount (pieceTypeBitboard Rook pieces)
-    + 4 * popCount (pieceTypeBitboard Queen pieces)
+  fromIntegral $
+    popCount (pieceTypeBitboard Knight pieces .|. pieceTypeBitboard Bishop pieces)
+      + 2 * popCount (pieceTypeBitboard Rook pieces)
+      + 4 * popCount (pieceTypeBitboard Queen pieces)
   where
     pieces = boardPieces board
 {-# INLINEABLE totalMaterialScore #-}
 
 -- for current side
-materialScore :: Game -> Int
+materialScore :: Game -> Int32
 materialScore game =
-  popCount (getBB Knight .|. getBB Bishop)
-    + 2 * popCount (getBB Rook)
-    + 4 * popCount (getBB Queen)
+  fromIntegral $
+    popCount (getBB Knight .|. getBB Bishop)
+      + 2 * popCount (getBB Rook)
+      + 4 * popCount (getBB Queen)
   where
     getBB p = pieceBitboard (Piece turn p) pieces
     board = gameBoard game
@@ -132,27 +135,27 @@ passerRows color pawns oppPawns =
       Black -> countTrailingZeros bb
 {-# INLINE passerRows #-}
 
-mobilityMults :: PV.Vector Int
+mobilityMults :: PV.Vector Int32
 mobilityMults = PV.fromList [94, 79, 111, 21, 80, 34, 45, 63, 31, 92, 107, 77]
 
-safetyMultMg, safetyMultEg :: Int
+safetyMultMg, safetyMultEg :: Int32
 (safetyMultMg, safetyMultEg) = (78, -14)
 
-passersMg, passersEg :: PV.Vector Int
+passersMg, passersEg :: PV.Vector Int32
 passersMg = PV.fromList [0, -130, -105, -45, 68, 11, -55, 0]
 passersEg = PV.fromList [0, 158, 188, 389, 492, 399, 253, 0]
 
-bishopPairMg, bishopPairEg :: Int
+bishopPairMg, bishopPairEg :: Int32
 (bishopPairMg, bishopPairEg) = (145, 384)
 
-tempoMg, tempoEg :: Int
+tempoMg, tempoEg :: Int32
 (tempoMg, tempoEg) = (31, 23)
 
-eval :: Board -> Int
+eval :: Board -> Int32
 eval board =
   (`quot` 240) $
     tempoBonus
-      + colorSign (boardTurn board)
+      + fromIntegral (colorSign (boardTurn board))
         * ( pstEvalValue
               + mobilityValue
               + scaledKingSafety
@@ -183,8 +186,8 @@ eval board =
     mobilityValue =
       sum
         [ (mgMult * mgPhase + egMult * egPhase)
-            * colorSign c
-            * mobility board (Piece c p)
+            * fromIntegral (colorSign c)
+            * fromIntegral (mobility board (Piece c p))
         | c <- [White, Black],
           (p, mgMult, egMult) <-
             [ (Pawn, mobilityMults `PV.unsafeIndex` 0, mobilityMults `PV.unsafeIndex` 1),
@@ -197,7 +200,7 @@ eval board =
         ]
 
     kingSafety = virtMobile Black pieces - virtMobile White pieces
-    scaledKingSafety = kingSafety * (mgPhase * safetyMultMg + egPhase * safetyMultEg)
+    scaledKingSafety = fromIntegral kingSafety * (mgPhase * safetyMultMg + egPhase * safetyMultEg)
 
     whitePawns = pieceBitboard (Piece White Pawn) pieces
     blackPawns = pieceBitboard (Piece Black Pawn) pieces
@@ -212,7 +215,7 @@ eval board =
       mkPasserScore (passerRows White whitePawns blackPawns)
         - mkPasserScore (passerRows Black blackPawns whitePawns)
 
-    hasPair c = popCount (pieceBitboard (Piece c Bishop) pieces) !>>. 1
+    hasPair c = fromIntegral (popCount (pieceBitboard (Piece c Bishop) pieces) !>>. 1)
     bishopPairDiff = hasPair White - hasPair Black
     scaledBishopPairDiff = bishopPairDiff * (mgPhase * bishopPairMg + egPhase * bishopPairEg)
 

@@ -98,3 +98,4 @@ mapOnes toSqs eval
 fix storables
 rename sStack
 verify foldl' s (fusion)
+recheck storable instances

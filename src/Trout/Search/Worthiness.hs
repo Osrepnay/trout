@@ -14,15 +14,16 @@ module Trout.Search.Worthiness
   )
 where
 
+import Data.Int (Int32)
 import Trout.Piece (PieceType (..))
 
 -- based on centipawns
-pawnWorth :: Int
-knightWorth :: Int
-bishopWorth :: Int
-rookWorth :: Int
-queenWorth :: Int
-kingWorth :: Int
+pawnWorth :: Int32
+knightWorth :: Int32
+bishopWorth :: Int32
+rookWorth :: Int32
+queenWorth :: Int32
+kingWorth :: Int32
 -- mind the first and last row being 0
 pawnWorth = 100
 
@@ -36,7 +37,7 @@ queenWorth = 1360
 
 kingWorth = 100000000
 
-pieceWorth :: PieceType -> Int
+pieceWorth :: PieceType -> Int32
 pieceWorth Pawn = pawnWorth
 pieceWorth Knight = knightWorth
 pieceWorth Bishop = bishopWorth
@@ -44,18 +45,18 @@ pieceWorth Rook = rookWorth
 pieceWorth Queen = queenWorth
 pieceWorth King = kingWorth
 
-lossWorth :: Int
+lossWorth :: Int32
 lossWorth = -kingWorth
 
-winWorth :: Int
+winWorth :: Int32
 winWorth = kingWorth
 
-drawWorth :: Int
+drawWorth :: Int32
 drawWorth = 0
 
 -- whether score is winworth/lossworth with allowances for the halfmove added
-scoreIsMate :: Int -> Bool
+scoreIsMate :: Int32 -> Bool
 scoreIsMate score = abs (abs score - winWorth) < 100000
 
-scoreIsLosing :: Int -> Bool
+scoreIsLosing :: Int32 -> Bool
 scoreIsLosing score = score < -100000

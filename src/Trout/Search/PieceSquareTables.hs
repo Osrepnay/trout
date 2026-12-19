@@ -16,12 +16,13 @@ module Trout.Search.PieceSquareTables
 where
 
 import Data.Bits ((.^.))
+import Data.Int (Int32)
 import Data.Vector.Primitive (Vector)
 import Data.Vector.Primitive qualified as V
 import Trout.Bitboard (Bitboard, foldSqs)
 import Trout.Piece (PieceType (..))
 
-pawnMPST :: Vector Int
+pawnMPST :: Vector Int32
 pawnMPST =
   V.fromList $
     concat $
@@ -36,7 +37,7 @@ pawnMPST =
           [0, 0, 0, 0, 0, 0, 0, 0]
         ]
 
-knightMPST :: Vector Int
+knightMPST :: Vector Int32
 knightMPST =
   V.fromList $
     concat $
@@ -51,7 +52,7 @@ knightMPST =
           [3202, 3692, 3227, 3179, 3469, 3437, 3548, 3417]
         ]
 
-bishopMPST :: Vector Int
+bishopMPST :: Vector Int32
 bishopMPST =
   V.fromList $
     concat $
@@ -66,7 +67,7 @@ bishopMPST =
           [3630, 4032, 4029, 3566, 3857, 3697, 4154, 3686]
         ]
 
-rookMPST :: Vector Int
+rookMPST :: Vector Int32
 rookMPST =
   V.fromList $
     concat $
@@ -81,7 +82,7 @@ rookMPST =
           [5686, 5787, 5768, 5917, 5887, 5704, 5670, 5750]
         ]
 
-queenMPST :: Vector Int
+queenMPST :: Vector Int32
 queenMPST =
   V.fromList $
     concat $
@@ -96,7 +97,7 @@ queenMPST =
           [11035, 11217, 11333, 11417, 11343, 10944, 10844, 11136]
         ]
 
-kingMPST :: Vector Int
+kingMPST :: Vector Int32
 kingMPST =
   V.fromList $
     concat $
@@ -111,7 +112,7 @@ kingMPST =
           [259, 246, 227, -524, 593, -464, 797, 816]
         ]
 
-pawnEPST :: Vector Int
+pawnEPST :: Vector Int32
 pawnEPST =
   V.fromList $
     concat $
@@ -126,7 +127,7 @@ pawnEPST =
           [0, 0, 0, 0, 0, 0, 0, 0]
         ]
 
-knightEPST :: Vector Int
+knightEPST :: Vector Int32
 knightEPST =
   V.fromList $
     concat $
@@ -141,7 +142,7 @@ knightEPST =
           [3740, 2663, 3374, 3466, 3337, 3388, 3052, 3473]
         ]
 
-bishopEPST :: Vector Int
+bishopEPST :: Vector Int32
 bishopEPST =
   V.fromList $
     concat $
@@ -156,7 +157,7 @@ bishopEPST =
           [3507, 3546, 3180, 3722, 3573, 3457, 3602, 3502]
         ]
 
-rookEPST :: Vector Int
+rookEPST :: Vector Int32
 rookEPST =
   V.fromList $
     concat $
@@ -171,7 +172,7 @@ rookEPST =
           [5843, 5855, 5927, 5827, 5779, 5931, 6041, 5653]
         ]
 
-queenEPST :: Vector Int
+queenEPST :: Vector Int32
 queenEPST =
   V.fromList $
     concat $
@@ -186,7 +187,7 @@ queenEPST =
           [10996, 10840, 10836, 10742, 10708, 10625, 10842, 10960]
         ]
 
-kingEPST :: Vector Int
+kingEPST :: Vector Int32
 kingEPST =
   V.fromList $
     concat $
@@ -201,13 +202,13 @@ kingEPST =
           [-289, -535, -64, 84, -480, 82, -325, -525]
         ]
 
-mpsts :: Vector Int
+mpsts :: Vector Int32
 mpsts = V.concat [pawnMPST, knightMPST, bishopMPST, rookMPST, queenMPST, kingMPST]
 
-epsts :: Vector Int
+epsts :: Vector Int32
 epsts = V.concat [pawnEPST, knightEPST, bishopEPST, rookEPST, queenEPST, kingEPST]
 
-pstEval :: Bitboard -> PieceType -> Int -> Int -> Int -> Int
+pstEval :: Bitboard -> PieceType -> Int32 -> Int32 -> Int -> Int32
 pstEval bb piece !mgPhase !egPhase !mask =
   foldSqs
     ( \score sqRaw ->

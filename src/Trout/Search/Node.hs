@@ -1,6 +1,7 @@
 module Trout.Search.Node (NodeType (..), NodeResult (..), mkNodeResult, nodeUsable) where
 
 import Data.Bits (complement, (.&.))
+import Data.Int (Int32)
 import Foreign (Ptr, Storable (..), castPtr)
 
 data NodeType
@@ -10,23 +11,23 @@ data NodeType
   deriving (Enum, Eq, Show)
 
 data NodeResult = NodeResult
-  { nodeResScore :: !Int,
+  { nodeResScore :: !Int32,
     nodeResType :: !NodeType
   }
   deriving (Eq, Show)
 
 -- integrated bounds and values
-toIbv :: NodeResult -> Int
+toIbv :: NodeResult -> Int32
 toIbv (NodeResult score nodeType) =
-  4 * score + fromEnum nodeType - 1
+  4 * score + fromIntegral (fromEnum nodeType) - 1
 
-fromIbv :: Int -> NodeResult
-fromIbv ibv = NodeResult (rounded `quot` 4) (toEnum (diff + 1))
+fromIbv :: Int32 -> NodeResult
+fromIbv ibv = NodeResult (rounded `quot` 4) (toEnum (fromIntegral (diff + 1)))
   where
     rounded = (ibv + 1) .&. complement 3
     diff = ibv - rounded
 
-mkNodeResult :: Int -> Int -> Int -> NodeResult
+mkNodeResult :: Int32 -> Int32 -> Int32 -> NodeResult
 mkNodeResult alpha beta score
   | score <= alpha = NodeResult score AllNode
   | score >= beta = NodeResult score CutNode
@@ -35,7 +36,7 @@ mkNodeResult alpha beta score
 -- checks whether the noderesult can give
 -- any useful information given the bounds
 -- e.g. exact score or exceeding bounds
-nodeUsable :: Int -> Int -> NodeResult -> Bool
+nodeUsable :: Int32 -> Int32 -> NodeResult -> Bool
 nodeUsable alpha beta (NodeResult s t) =
   t == ExactNode
     || t == AllNode && s <= alpha
@@ -43,9 +44,9 @@ nodeUsable alpha beta (NodeResult s t) =
 
 instance Storable NodeResult where
   sizeOf :: NodeResult -> Int
-  sizeOf _ = sizeOf (undefined :: Int)
+  sizeOf _ = sizeOf (undefined :: Int32)
   alignment :: NodeResult -> Int
-  alignment _ = alignment (undefined :: Int)
+  alignment _ = alignment (undefined :: Int32)
   peek :: Ptr NodeResult -> IO NodeResult
   peek ptr = do
     score <- peek (castPtr ptr)
