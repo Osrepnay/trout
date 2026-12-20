@@ -33,8 +33,7 @@ import Data.Int (Int16, Int32)
 import Data.List (sortBy, (!?), (\\))
 import Data.Maybe (fromJust, fromMaybe, isNothing, listToMaybe, maybeToList)
 import Data.Vector.Primitive qualified as PV
-import Data.Vector.Primitive.Mutable (IOVector)
-import Data.Vector.Primitive.Mutable qualified as MV
+import Data.Vector.Primitive.Mutable qualified as MPV
 import Data.Word (Word64)
 import GHC.Clock (getMonotonicTimeNSec)
 import Trout.Bitboard (Bitboard)
@@ -59,57 +58,37 @@ import Trout.Game.MoveGen (kingTable, knightTable, pawnCaptureTable)
 import Trout.Game.MoveGen.Sliding.Magic (bishopMovesMagic, rookMovesMagic)
 import Trout.Piece (Color (..), Piece (..), PieceType (..), other)
 import Trout.Search.Eval (eval, materialScore)
+import Trout.Search.History
+  ( HistTable,
+    addContHist,
+    addHist,
+    decayHist,
+    getContHist,
+    getHist,
+    maxHistScore,
+    mkHistKey,
+    newHistTable,
+  )
 import Trout.Search.Node (NodeResult (..), NodeType (..), mkNodeResult, nodeUsable)
 import Trout.Search.TranspositionTable (IOTranspositionTable, TTEntry (..))
 import Trout.Search.TranspositionTable qualified as TT
-import Trout.Search.Worthiness (drawWorth, lossWorth, pawnWorth, pieceWorth, scoreIsLosing, scoreIsMate, winWorth)
+import Trout.Search.Worthiness
+  ( drawWorth,
+    lossWorth,
+    pawnWorth,
+    pieceWorth,
+    scoreIsLosing,
+    scoreIsMate,
+    winWorth,
+  )
 
 maxPly :: Int16
 maxPly = 128
 
-type HistoryTable = IOVector Int32
-
-contHistPly :: Int
-contHistPly = 1
-
-maxHistory :: Int32
-maxHistory = 10000
-
-maxHistoryScore :: Int32
-maxHistoryScore = maxHistory * (fromIntegral contHistPly + 1)
-
-histIdx :: Color -> Move -> Int
-histIdx color move =
-  fromEnum color * 6 * 64
-    + fromEnum (movePiece move) * 64
-    + moveTo move
-
-addHistory :: HistoryTable -> Int32 -> Int -> IO ()
-addHistory history bonus key =
-  MV.modify
-    history
-    (\curr -> curr + bonus - abs bonus * curr `quot` maxHistory)
-    key
-
-addContHist :: HistoryTable -> Int32 -> Int -> Int -> IO ()
-addContHist history bonus keyPre key = addHistory history bonus ((keyPre + 1) * 2 * 6 * 64 + key)
-
-getHistory :: HistoryTable -> Int -> IO Int32
-getHistory = MV.unsafeRead
-
-getContHist :: HistoryTable -> Int -> Int -> IO Int32
-getContHist history keyPre key = getHistory history ((keyPre + 1) * 2 * 6 * 64 + key)
-
-decayHistory :: HistoryTable -> IO ()
-decayHistory history =
-  traverse_
-    (MV.modify history (\h -> h * 1 `quot` 2))
-    [0 .. MV.length history - 1]
-
 -- anything that needs to be carried up through search tree
 data SearchEnv = SearchEnv
   { sEnvTT :: !IOTranspositionTable,
-    sEnvHistory :: !HistoryTable,
+    sEnvHistory :: !HistTable,
     sEnvNodecount :: !(IORef Int),
     sEnvStartTime :: !(IORef Word64), -- nanoseconds
     sEnvTimeAllotted :: !(IORef Word64)
@@ -166,7 +145,7 @@ getStartTime = ask >>= lift . readIORef . sEnvStartTime
 newEnv :: Int -> IO SearchEnv
 newEnv n = do
   tt <- TT.new n
-  history <- MV.replicate (2 * 6 * 64 * (2 * 6 * 64 + 1)) 0
+  history <- newHistTable
   nodes <- newIORef 0
   startRef <- newIORef 0
   allottedRef <- newIORef maxBound
@@ -175,13 +154,13 @@ newEnv n = do
 refreshEnv :: ReaderT SearchEnv IO ()
 refreshEnv = do
   SearchEnv {sEnvHistory = history} <- ask
-  lift $ decayHistory history
+  lift $ decayHist history
   resetNodecount
 
 clearEnv :: SearchEnv -> IO ()
 clearEnv (SearchEnv tt history nodes startRef allottedRef) = do
   TT.clear tt
-  MV.set history 0
+  MPV.set history 0
   writeIORef nodes 0
   writeIORef startRef 0
   writeIORef allottedRef 0
@@ -349,10 +328,10 @@ data SearchState = SearchState
 newtype MoveScore = MoveScore {unMoveScore :: Int32} deriving (Eq, Show, Ord)
 
 goodSEEOffset :: Int32
-goodSEEOffset = maxHistoryScore + 1
+goodSEEOffset = maxHistScore + 1
 
 badSEEOffset :: Int32
-badSEEOffset = -maxHistoryScore
+badSEEOffset = -maxHistScore
 
 pattern TTScore :: MoveScore
 pattern TTScore <- MoveScore (guard . (== maxBound) -> Just _)
@@ -374,7 +353,7 @@ pattern SEEScore see <- MoveScore (unSEEScore -> Just see)
       | otherwise = MoveScore (see + badSEEOffset)
 
 unHistScore :: Int32 -> Maybe Int32
-unHistScore s = guard (abs s <= maxHistoryScore) $> s
+unHistScore s = guard (abs s <= maxHistScore) $> s
 
 pattern HistScore :: Int32 -> MoveScore
 pattern HistScore hist <- MoveScore (unHistScore -> Just hist)
@@ -395,12 +374,12 @@ sortMoves board stack moves = do
   rest <- fmap (sortBy (flip (compare `on` fst))) $ flip traverse (moves \\ ttMoves) $ \m ->
     fmap ((,m) . fromJust) $ runMaybeT $ do
       let isQuiet = isMoveQuiet board m
-      let moveHistIdx = histIdx (boardTurn board) m
+      let moveHistIdx = mkHistKey (boardTurn board) m
       let tryHist =
             if isQuiet
               then do
                 SearchEnv {sEnvHistory = history} <- ask
-                basicHist <- lift $ getHistory history moveHistIdx
+                basicHist <- lift $ getHist history moveHistIdx
                 contHist <- lift $ case stack of
                   StackEntry {sEntryContIdx = Just idx} : _ ->
                     getContHist history idx moveHistIdx
@@ -646,12 +625,12 @@ searchInner
                     -- update history
                     SearchEnv {sEnvHistory = history} <- ask
                     let bonus = fromIntegral $ depth * depth
-                    lift $ addHistory history bonus moveHistIdx
-                    lift $ traverse_ (addHistory history (-bonus) . histIdx (boardTurn board)) failedQuiets
+                    lift $ addHist history bonus moveHistIdx
+                    lift $ traverse_ (addHist history (-bonus) . mkHistKey (boardTurn board)) failedQuiets
                     lift $ case stack of
                       StackEntry {sEntryContIdx = Just idx} : _ -> do
                         addContHist history bonus idx moveHistIdx
-                        traverse_ (addContHist history (-bonus) idx . histIdx (boardTurn board)) failedQuiets
+                        traverse_ (addContHist history (-bonus) idx . mkHistKey (boardTurn board)) failedQuiets
                       _ -> pure ()
                   pure (score, move : pvLine)
                 else
@@ -674,7 +653,7 @@ searchInner
             | otherwise = failedQuiets
           -- has a legal move that doesn't just go to checkmate
           hasUsableMove = maybe False (not . scoreIsLosing . fst) best
-          moveHistIdx = histIdx (boardTurn board) move
+          moveHistIdx = mkHistKey (boardTurn board) move
 
           -- late move pruning
           doLMP =
