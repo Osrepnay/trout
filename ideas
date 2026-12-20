@@ -62,7 +62,6 @@ momentum in sgd
 put bitboards in vector
 continue killer fiddling; test long of localize killers, killer count, history leniency
 nmp restrict double
-allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely
 remove all ask's (modularize searchenv)
 test SEE
 losing captures before quiets
@@ -96,8 +95,8 @@ lazy mapones
 move soring laziness
 NullMove completeness
 mapOnes toSqs eval
-fix storables
-rename sStack
 verify foldl' s (fusion)
 recheck storable instances
 correct for full hash collisions
+fix tuner oom
+allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely

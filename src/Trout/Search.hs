@@ -69,11 +69,17 @@ maxPly = 128
 
 type HistoryTable = IOVector Int32
 
+contHistPly :: Int
+contHistPly = 1
+
 maxHistory :: Int32
 maxHistory = 10000
 
-historyIdx :: Color -> Move -> Int
-historyIdx color move =
+maxHistoryScore :: Int32
+maxHistoryScore = maxHistory * (fromIntegral contHistPly + 1)
+
+histIdx :: Color -> Move -> Int
+histIdx color move =
   fromEnum color * 6 * 64
     + fromEnum (movePiece move) * 64
     + moveTo move
@@ -85,8 +91,14 @@ addHistory history bonus key =
     (\curr -> curr + bonus - abs bonus * curr `quot` maxHistory)
     key
 
+addContHist :: HistoryTable -> Int32 -> Int -> Int -> IO ()
+addContHist history bonus keyPre key = addHistory history bonus ((keyPre + 1) * 2 * 6 * 64 + key)
+
 getHistory :: HistoryTable -> Int -> IO Int32
 getHistory = MV.unsafeRead
+
+getContHist :: HistoryTable -> Int -> Int -> IO Int32
+getContHist history keyPre key = getHistory history ((keyPre + 1) * 2 * 6 * 64 + key)
 
 decayHistory :: HistoryTable -> IO ()
 decayHistory history =
@@ -154,7 +166,7 @@ getStartTime = ask >>= lift . readIORef . sEnvStartTime
 newEnv :: Int -> IO SearchEnv
 newEnv n = do
   tt <- TT.new n
-  history <- MV.replicate (2 * 6 * 64) 0
+  history <- MV.replicate (2 * 6 * 64 * (2 * 6 * 64 + 1)) 0
   nodes <- newIORef 0
   startRef <- newIORef 0
   allottedRef <- newIORef maxBound
@@ -307,6 +319,12 @@ quieSearch !alpha !beta !game = do
       where
         ((_, move) : movesRest) = moves
 
+data StackEntry = StackEntry
+  { sEntryEval :: !(Maybe Int32),
+    sEntryContIdx :: !(Maybe Int)
+  }
+  deriving (Show)
+
 -- distinct from searchenv, what??
 -- everything that doesn't need to be persistent between siblings
 -- could be arguments, but there are a lot
@@ -316,10 +334,10 @@ data SearchState = SearchState
     sStateAlpha :: !Int32,
     sStateBeta :: !Int32,
     sStatePV :: !Bool,
-    sStateEvalHist :: ![Maybe Int32],
+    sStateStack :: ![StackEntry],
     sStateGame :: !Game
   }
-  deriving (Eq, Show)
+  deriving (Show)
 
 -- order:
 -- tt move
@@ -331,10 +349,10 @@ data SearchState = SearchState
 newtype MoveScore = MoveScore {unMoveScore :: Int32} deriving (Eq, Show, Ord)
 
 goodSEEOffset :: Int32
-goodSEEOffset = maxHistory + 1
+goodSEEOffset = maxHistoryScore + 1
 
 badSEEOffset :: Int32
-badSEEOffset = -maxHistory
+badSEEOffset = -maxHistoryScore
 
 pattern TTScore :: MoveScore
 pattern TTScore <- MoveScore (guard . (== maxBound) -> Just _)
@@ -356,7 +374,7 @@ pattern SEEScore see <- MoveScore (unSEEScore -> Just see)
       | otherwise = MoveScore (see + badSEEOffset)
 
 unHistScore :: Int32 -> Maybe Int32
-unHistScore s = guard (abs s <= maxHistory) $> s
+unHistScore s = guard (abs s <= maxHistoryScore) $> s
 
 pattern HistScore :: Int32 -> MoveScore
 pattern HistScore hist <- MoveScore (unHistScore -> Just hist)
@@ -370,20 +388,24 @@ isMoveQuiet board move = case moveSpecial move of
   Normal -> isNothing (getPiece (moveTo move) (boardPieces board))
   _ -> True -- pawn double move, castling are both quiet
 
-sortMoves :: Board -> [Move] -> ReaderT SearchEnv IO [(MoveScore, Move)]
-sortMoves board moves = do
+sortMoves :: Board -> [StackEntry] -> [Move] -> ReaderT SearchEnv IO [(MoveScore, Move)]
+sortMoves board stack moves = do
   SearchEnv {sEnvTT = tt} <- ask
   ttMoves <- lift $ filter (/= NullMove) . maybeToList . fmap entryMove <$> TT.lookup board tt
   rest <- fmap (sortBy (flip (compare `on` fst))) $ flip traverse (moves \\ ttMoves) $ \m ->
     fmap ((,m) . fromJust) $ runMaybeT $ do
       let isQuiet = isMoveQuiet board m
+      let moveHistIdx = histIdx (boardTurn board) m
       let tryHist =
             if isQuiet
               then do
                 SearchEnv {sEnvHistory = history} <- ask
-                lift $
-                  fmap (Just . HistScore) $
-                    getHistory history (historyIdx (boardTurn board) m)
+                basicHist <- lift $ getHistory history moveHistIdx
+                contHist <- lift $ case stack of
+                  StackEntry {sEntryContIdx = Just idx} : _ ->
+                    getContHist history idx moveHistIdx
+                  _ -> pure 0
+                pure $ Just $ HistScore $ basicHist + contHist
               else pure Nothing
       let trySEE = SEEScore <$> seeOfUnquiet board m
       MaybeT tryHist <|> hoistMaybe trySEE
@@ -398,7 +420,7 @@ search
       sStateAlpha = !_alpha,
       sStateBeta = !_beta,
       sStatePV = !_isPV,
-      sStateEvalHist = !_evalHist,
+      sStateStack = !_stack,
       sStateGame = !game
     } = do
     let currentlyChecked = inCheck (boardTurn board) (boardPieces board)
@@ -424,7 +446,7 @@ searchInner
       sStateAlpha = !alpha,
       sStateBeta = !beta,
       sStatePV = !isPV,
-      sStateEvalHist = !evalHist,
+      sStateStack = !stack,
       sStateGame = !game
     }
     | isDrawn game && ply /= 0 = pure (drawWorth, [])
@@ -449,7 +471,7 @@ searchInner
         case prunes of
           Just pruneScore -> pure (pruneScore, [])
           Nothing -> do
-            scoredMoves <- sortMoves board (allMoves board)
+            scoredMoves <- sortMoves board stack (allMoves board)
             (score, pvLine) <- go 0 scoredMoves [] Nothing
             let move = fromMaybe NullMove (listToMaybe pvLine)
             let nodeResult = mkNodeResult alpha beta score
@@ -463,8 +485,8 @@ searchInner
       pieces = boardPieces board
 
       staticEval = eval board
-      checkedEval = if currentlyChecked then Nothing else Just staticEval
-      improving = case join (evalHist !? 1 <|> evalHist !? 3) of
+      checkedEval = if currentlyChecked then Nothing else Just $! staticEval
+      improving = case join (sEntryEval <$> stack !? 1 <|> sEntryEval <$> stack !? 3) of
         Nothing -> False
         Just oldEval -> staticEval > oldEval
 
@@ -527,7 +549,7 @@ searchInner
                           sStateAlpha = -beta,
                           sStateBeta = -(beta - 1),
                           sStatePV = False,
-                          sStateEvalHist = checkedEval : evalHist,
+                          sStateStack = StackEntry checkedEval Nothing : stack,
                           sStateGame = nullGame
                         }
                 if nullScore >= beta
@@ -567,6 +589,7 @@ searchInner
         | otherwise = case makeMove game move of
             Nothing -> go nth movesRest failedQuiets best
             Just moveMade -> do
+              let newStack = StackEntry checkedEval (Just $! moveHistIdx) : stack
               -- the search can still be a null-window if a/b started that way
               let searchHelper d addNullWindow =
                     first negate
@@ -577,7 +600,7 @@ searchInner
                             sStateAlpha = -newBeta,
                             sStateBeta = -trueAlpha,
                             sStatePV = newIsPV,
-                            sStateEvalHist = checkedEval : evalHist,
+                            sStateStack = newStack,
                             sStateGame = moveMade
                           }
                     where
@@ -623,9 +646,13 @@ searchInner
                     -- update history
                     SearchEnv {sEnvHistory = history} <- ask
                     let bonus = fromIntegral $ depth * depth
-                    let mkKey = historyIdx (boardTurn board)
-                    lift $ addHistory history bonus (mkKey move)
-                    lift $ traverse_ (addHistory history (-bonus) . mkKey) failedQuiets
+                    lift $ addHistory history bonus moveHistIdx
+                    lift $ traverse_ (addHistory history (-bonus) . histIdx (boardTurn board)) failedQuiets
+                    lift $ case stack of
+                      StackEntry {sEntryContIdx = Just idx} : _ -> do
+                        addContHist history bonus idx moveHistIdx
+                        traverse_ (addContHist history (-bonus) idx . histIdx (boardTurn board)) failedQuiets
+                      _ -> pure ()
                   pure (score, move : pvLine)
                 else
                   let newBest =
@@ -647,6 +674,7 @@ searchInner
             | otherwise = failedQuiets
           -- has a legal move that doesn't just go to checkmate
           hasUsableMove = maybe False (not . scoreIsLosing . fst) best
+          moveHistIdx = histIdx (boardTurn board) move
 
           -- late move pruning
           doLMP =
@@ -698,7 +726,7 @@ aspirate depth !initialGuess !game =
                 sStateAlpha = alpha,
                 sStateBeta = beta,
                 sStatePV = True,
-                sStateEvalHist = [],
+                sStateStack = [],
                 sStateGame = game
               }
           )
