@@ -15,12 +15,11 @@ module Tuner
 where
 
 import Control.Parallel.Strategies (parListChunk, rseq, withStrategy)
-import Data.Bits (popCount, (!>>.))
+import Data.Bits (popCount, (!>>.), (.^.))
 import Data.Functor ((<&>))
 import Data.List (foldl1', scanl')
 import Data.Vector.Primitive qualified as PV
 import Numeric.LinearAlgebra (Matrix, matrix, scale, sumElements, toLists)
-import Trout.Bitboard ((.^.))
 import Trout.Game (Game (..), mobility)
 import Trout.Game.Board (Board (..), getPiece, pieceBitboard)
 import Trout.Piece (Color (..), Piece (..), PieceType (..), colorSign)
@@ -52,6 +51,7 @@ import Trout.Search.PieceSquareTables
     rookEPST,
     rookMPST,
   )
+import GHC.Conc (numCapabilities)
 
 mpstsBase :: PV.Vector Double
 mpstsBase = PV.map fromIntegral $ PV.concat [pawnMPST, knightMPST, bishopMPST, rookMPST, queenMPST, kingMPST]
@@ -240,7 +240,7 @@ calcSigmoidK tunables games
     kStep = 0.0001
     -- from previous runs
     -- cache here to save time
-    initialK = 0.0058
+    initialK = 0.0051
     rootError = calcError tunables games initialK
     nudgeRight = calcError tunables games (initialK + kStep)
 
@@ -251,10 +251,10 @@ calcSigmoidK tunables games
         newErr = calcError tunables games (k + delta)
 
 batchSize :: Int
-batchSize = 16384
+batchSize = 1024 * numCapabilities
 
-sgdBatch :: Tunables -> [(Tunables, Double)] -> Double -> Double -> Tunables
-sgdBatch tunables games k step = tunables - (scale (step / fromIntegral batchSize) derivativesSum)
+sgdBatch :: [(Tunables, Double)] -> Double -> Double -> Tunables -> Tunables
+sgdBatch games k step tunables = tunables - (scale (step / fromIntegral batchSize) derivativesSum)
   where
     batch = take batchSize games
     calcAlterations (factors, res) = alterations
@@ -268,12 +268,12 @@ sgdBatch tunables games k step = tunables - (scale (step / fromIntegral batchSiz
         (+)
         (withStrategy (parListChunk 1024 rseq) (calcAlterations <$> batch))
 
-tuneEpoch :: Tunables -> [(Tunables, Double)] -> Double -> Double -> Tunables
-tuneEpoch startingTunables games k step
+tuneEpoch :: [(Tunables, Double)] -> Double -> Double -> Tunables -> Tunables
+tuneEpoch games k step startingTunables
   | length games < batchSize = startingTunables
-  | otherwise = tuneEpoch fullRetuned (drop batchSize games) k step
+  | otherwise = tuneEpoch (drop batchSize games) k step fullRetuned
   where
-    fullRetuned = sgdBatch startingTunables games k step
+    fullRetuned = sgdBatch games k step startingTunables
 
 -- should be better than straight average b/c of e.g.
 -- terrible squares that are very rare
@@ -281,16 +281,20 @@ tuneEpoch startingTunables games k step
 calculateWorthiness :: [Game] -> Tunables -> PV.Vector Double
 calculateWorthiness games tunables = PV.fromList worths
   where
-    piecesList = boardPieces . gameBoard <$> games
+    piecesList = gameBoard <$> games
+
+    -- accumulate occurrences of each pieces/square combo, middlegame only
     changes =
-      piecesList >>= \pieces ->
-        [0 .. 63] >>= \sq -> case getPiece sq pieces of
+      piecesList >>= \board ->
+        let pieces = boardPieces board
+            mgPhase = fromIntegral (totalMaterialScore board) / 24
+         in [0 .. 63] >>= \sq -> case getPiece sq pieces of
           Nothing -> []
           Just (Piece c p) ->
             let mask = if c == White then 0 else 56
                 newSq = sq .^. mask
                 idx = fromEnum p * 64 + newSq
-             in [(idx, 1)]
+             in [(idx, mgPhase)]
     weights = PV.accum (+) (PV.replicate (6 * 64) 0) changes
 
     mpst = sTunableMPST (structurize tunables)

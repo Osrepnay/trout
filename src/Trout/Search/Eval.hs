@@ -136,20 +136,20 @@ passerRows color pawns oppPawns =
 {-# INLINE passerRows #-}
 
 mobilityMults :: PV.Vector Int32
-mobilityMults = PV.fromList [94, 79, 111, 21, 80, 34, 45, 63, 31, 92, 107, 77]
+mobilityMults = PV.fromList [125, 106, 116, 41, 76, 44, 66, 68, 29, 107, 55, 118]
 
 safetyMultMg, safetyMultEg :: Int32
-(safetyMultMg, safetyMultEg) = (78, -14)
+(safetyMultMg, safetyMultEg) = (53, -5)
 
 passersMg, passersEg :: PV.Vector Int32
-passersMg = PV.fromList [0, -130, -105, -45, 68, 11, -55, 0]
-passersEg = PV.fromList [0, 158, 188, 389, 492, 399, 253, 0]
+passersMg = PV.fromList [0, -196, -181, -151, 223, 811, 405, 0]
+passersEg = PV.fromList [0, 11, 117, 362, 549, 716, -132, 0]
 
 bishopPairMg, bishopPairEg :: Int32
-(bishopPairMg, bishopPairEg) = (145, 384)
+(bishopPairMg, bishopPairEg) = (244, 854)
 
 tempoMg, tempoEg :: Int32
-(tempoMg, tempoEg) = (31, 23)
+(tempoMg, tempoEg) = (58, -6)
 
 eval :: Board -> Int32
 eval board =

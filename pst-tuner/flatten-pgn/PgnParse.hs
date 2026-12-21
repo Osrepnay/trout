@@ -7,31 +7,55 @@ module PgnParse
   )
 where
 
-import Control.Applicative (many, optional, (<|>))
+import Control.Applicative (many, optional, some, (<|>))
 import Data.Char (ord)
 import Data.Functor (($>))
-import Data.Maybe (fromJust)
+import Data.Int (Int32)
+import Data.Maybe (fromJust, isJust, isNothing)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Void (Void)
 import Text.Megaparsec (Parsec, anySingle, between, manyTill, noneOf, oneOf, try)
-import Text.Megaparsec.Char (char, digitChar, space, space1, string')
+import Text.Megaparsec.Char (char, digitChar, space, space1, string, string')
 import Text.Megaparsec.Char.Lexer (charLiteral, decimal, float, signed)
+import Trout.Fen.Parse (fenToGame, readFen)
 import Trout.Game (Game (..), allMoves, makeMove, startingGame)
+import Trout.Game.Board (Board (..), getPiece)
 import Trout.Game.Move (Move (..), SpecialMove (..))
 import Trout.Piece (Color (..), PieceType (..))
 import Trout.Search.Worthiness (scoreIsMate)
 
+data PgnMove = PgnMove
+  { pgnMoveAlg :: MoveAlgebraic,
+    pgnMoveScore :: Maybe Int32
+  }
+  deriving (Show)
+
+data PgnHeader
+  = FenHeader Game
+  | UnknownHeader String
+  deriving (Show)
+
+data Pgn = Pgn
+  { pgnHeaders :: [PgnHeader],
+    pgnMoves :: [PgnMove],
+    pgnResult :: Maybe Color
+  }
+  deriving (Show)
+
 type Parser = Parsec Void Text
 
-cleanHeader :: Parser ()
-cleanHeader = between (char '[') (char ']') innards $> ()
+parseHeader :: Parser PgnHeader
+parseHeader = between (char '[') (char ']') innards
   where
     stringLiteral = char '"' >> manyTill charLiteral (char '"')
-    innards = manyTill anySingle space1 *> stringLiteral
+    parseGame = FenHeader . fenToGame <$> (stringLiteral >>= either fail pure . readFen)
+    innards =
+      (string (T.pack "FEN") *> space *> parseGame)
+        <|> (manyTill anySingle space1 *> (UnknownHeader <$> stringLiteral))
 
-cleanHeaders :: Parser ()
-cleanHeaders = many (cleanHeader *> space) $> ()
+parseHeaders :: Parser [PgnHeader]
+parseHeaders = many (parseHeader <* space)
 
 data Disambiguate = Disambiguate
   { disamRow :: Maybe Int,
@@ -96,13 +120,7 @@ parseCastle =
 parseAlgebraic :: Parser MoveAlgebraic
 parseAlgebraic = parseCastle <|> parseStandard
 
-data PgnMove = PgnMove
-  { pgnMoveAlg :: MoveAlgebraic,
-    pgnMoveScore :: Maybe Int
-  }
-  deriving (Show)
-
-parseAnnotation :: Parser (Maybe Int)
+parseAnnotation :: Parser (Maybe Int32)
 parseAnnotation = between (char '{') (char '}') inner
   where
     inner =
@@ -116,7 +134,8 @@ parseAnnotation = between (char '{') (char '}') inner
 
 parsePgnMove :: Parser PgnMove
 parsePgnMove =
-  optional (try ((decimal :: Parser Int) *> char '.' *> space))
+  -- the some (char '.') is for continuations (e.g. 1... e5)
+  optional (try ((decimal :: Parser Int) *> some (char '.') *> space))
     *> (PgnMove <$> parseAlgebraic)
     <*> (space *> parseAnnotation)
 
@@ -127,18 +146,28 @@ parseResult =
     <|> string' (T.pack "1/2-1/2") $> Nothing
     <|> string' (T.pack "*") $> Nothing
 
-parsePgn :: Parser ([PgnMove], Maybe Color)
-parsePgn = cleanHeaders *> ((,) <$> many (parsePgnMove <* space) <*> parseResult)
+parsePgn :: Parser Pgn
+parsePgn = do
+  headers <- parseHeaders
+  moves <- many (parsePgnMove <* space)
+  result <- parseResult
+  pure (Pgn headers moves result)
 
-parsePgns :: Parser [([PgnMove], Maybe Color)]
+parsePgns :: Parser [Pgn]
 parsePgns = many (parsePgn <* space)
+
+isMoveCapture :: Board -> Move -> Bool
+isMoveCapture board move = case moveSpecial move of
+  EnPassant _ -> True
+  Normal -> isJust (getPiece (moveTo move) (boardPieces board))
+  _ -> False -- pawn double move, castling, promotion
 
 -- will crash at a moment's notice but honestly cba import safe.... etc.
 -- its fine for now, if it crashes its not the end of the worldb
 -- and could uncover bug in engine or fastchess
-playPgn :: ([PgnMove], Maybe Color) -> [(Game, Double)]
-playPgn (moves, res) =
-  tail $
+playPgn :: Pgn -> [(Game, Double)]
+playPgn (Pgn headers moves res) =
+  drop 1 $
     reverse $
       snd $
         foldl'
@@ -155,12 +184,29 @@ playPgn (moves, res) =
                                 then Nothing
                                 else Just score
                           )
-                  !newGame = fromJust $ foldl' (<|>) Nothing (makeMove lastGame <$> candidates)
-               in (newGame, maybe prevGames (\_ -> (newGame, gameResDouble) : prevGames) realScore)
+                  (move, !newGame) =
+                    fromJust $
+                      foldl'
+                        (<|>)
+                        Nothing
+                        ((\c -> (c,) <$> makeMove lastGame c) <$> candidates)
+                  newAccum =
+                    if isMoveCapture (gameBoard lastGame) move || isNothing realScore
+                      then prevGames
+                      else (newGame, gameResDouble) : prevGames
+               in (newGame, newAccum)
           )
-          (startingGame, [])
+          (starter, [])
           moves
   where
+    starter =
+      foldl'
+        ( \b a -> case a of
+            FenHeader g -> g
+            _ -> b
+        )
+        startingGame
+        headers
     disamValidator disam sq =
       maybe True (== sq `quot` 8) (disamRow disam)
         && maybe True (== sq `rem` 8) (disamCol disam)

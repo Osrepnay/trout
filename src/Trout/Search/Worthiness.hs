@@ -27,13 +27,13 @@ kingWorth :: Int32
 -- mind the first and last row being 0
 pawnWorth = 100
 
-knightWorth = 435
+knightWorth = 387
 
-bishopWorth = 487
+bishopWorth = 430
 
-rookWorth = 703
+rookWorth = 631
 
-queenWorth = 1360
+queenWorth = 1233
 
 kingWorth = 100000000
 

@@ -496,8 +496,8 @@ searchInner
         where
           rfpMargin =
             if improving
-              then fromIntegral depth * 80
-              else fromIntegral depth * 110
+              then fromIntegral depth * 95
+              else fromIntegral depth * 130
 
       pruneRazor :: ReaderT SearchEnv IO (Maybe Int32)
       pruneRazor
@@ -510,7 +510,7 @@ searchInner
               else pure Nothing
         | otherwise = pure Nothing
         where
-          razorMargin = fromIntegral depth * fromIntegral depth * 110
+          razorMargin = fromIntegral depth * fromIntegral depth * 130
 
       pruneNMP :: ReaderT SearchEnv IO (Maybe Int32)
       pruneNMP
@@ -668,13 +668,13 @@ searchInner
               && hasUsableMove
               && not isPV
               && depth <= 7
-              && staticEval + 400 + fromIntegral depth * 100 <= alpha
+              && staticEval + 480 + fromIntegral depth * 120 <= alpha
               && not currentlyChecked
 
           -- pvs SEE pruning
           (maybeSEE, seeThreshold) = case moveScore of
-            SEEScore see -> (Just see, fromIntegral depth * (-100))
-            _ -> (seeOfQuiet board move, fromIntegral depth * (-40))
+            SEEScore see -> (Just see, fromIntegral depth * (-120))
+            _ -> (seeOfQuiet board move, fromIntegral depth * (-50))
           doSEEPruning =
             hasUsableMove
               && depth <= 6
@@ -689,12 +689,12 @@ aspirate depth !initialGuess !game =
     -- the same value, independent of iterations taken/bounds used
     initialMargin
       | depth <= 1 = abs initialGuess + winWorth + 1
-      | depth == 2 = 200
-      | depth == 3 = 50
-      | depth == 4 = 40
-      | depth == 5 = 20
-      | depth == 6 = 15
-      | otherwise = 10
+      | depth == 2 = 240
+      | depth == 3 = 60
+      | depth == 4 = 50
+      | depth == 5 = 25
+      | depth == 6 = 18
+      | otherwise = 12
     go :: Int32 -> Int32 -> Int32 -> Int32 -> ReaderT SearchEnv IO (Int32, [Move])
     go lowerBound upperBound lowerMargin upperMargin = do
       (result, pvLine) <-
