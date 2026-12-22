@@ -46,6 +46,7 @@ attempt lmr/pvs researching with a null window/full depth first before full wind
 mutable stack (slower)
 retry improving heuristic (good?)
 history pruning (mid)
+allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely (gain, ~20)
 
 todo
 bail aspiration
@@ -99,4 +100,3 @@ verify foldl' s (fusion)
 recheck storable instances
 correct for full hash collisions
 fix tuner oom
-allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely
