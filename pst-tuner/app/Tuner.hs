@@ -19,6 +19,7 @@ import Data.Bits (popCount, (!>>.), (.^.))
 import Data.Functor ((<&>))
 import Data.List (foldl1', scanl')
 import Data.Vector.Primitive qualified as PV
+import GHC.Conc (numCapabilities)
 import Numeric.LinearAlgebra (Matrix, matrix, scale, sumElements, toLists)
 import Trout.Game (Game (..), mobility)
 import Trout.Game.Board (Board (..), getPiece, pieceBitboard)
@@ -26,6 +27,9 @@ import Trout.Piece (Color (..), Piece (..), PieceType (..), colorSign)
 import Trout.Search.Eval
   ( bishopPairEg,
     bishopPairMg,
+    countDoubledPawns,
+    doubledPenEg,
+    doubledPenMg,
     mobilityMults,
     passerRows,
     passersEg,
@@ -51,7 +55,6 @@ import Trout.Search.PieceSquareTables
     rookEPST,
     rookMPST,
   )
-import GHC.Conc (numCapabilities)
 
 mpstsBase :: PV.Vector Double
 mpstsBase = PV.map fromIntegral $ PV.concat [pawnMPST, knightMPST, bishopMPST, rookMPST, queenMPST, kingMPST]
@@ -65,6 +68,7 @@ data StructuredTunables = StructuredTunables
     sTunableMobility :: PV.Vector Double,
     sTunableKingSafety :: (Double, Double),
     sTunablePassers :: PV.Vector Double,
+    sTunableDoubled :: (Double, Double),
     sTunableBishopPair :: (Double, Double),
     sTunableTempo :: (Double, Double)
   }
@@ -81,6 +85,7 @@ flattenTunables
       sTunableMobility = mob,
       sTunableKingSafety = kingSafety,
       sTunablePassers = passers,
+      sTunableDoubled = doubled,
       sTunableBishopPair = bishopPair,
       sTunableTempo = tempo
     } =
@@ -92,6 +97,7 @@ flattenTunables
             mob,
             tupToVec kingSafety,
             passers,
+            tupToVec doubled,
             tupToVec bishopPair,
             tupToVec tempo
           ]
@@ -101,13 +107,14 @@ flattenTunables
 -- TODO is this optimized well?
 structurize :: Tunables -> StructuredTunables
 structurize mat = case segments of
-  [mpsts, epsts, mob, kingSafetyVec, passers, bishopPairVec, tempoVec] ->
+  [mpsts, epsts, mob, kingSafetyVec, passers, doubledVec, bishopPairVec, tempoVec] ->
     StructuredTunables
       { sTunableMPST = mpsts,
         sTunableEPST = epsts,
         sTunableMobility = mob,
         sTunableKingSafety = (kingSafetyVec PV.! 0, kingSafetyVec PV.! 1),
         sTunablePassers = passers,
+        sTunableDoubled = (doubledVec PV.! 0, doubledVec PV.! 1),
         sTunableBishopPair = (bishopPairVec PV.! 0, bishopPairVec PV.! 1),
         sTunableTempo = (tempoVec PV.! 0, tempoVec PV.! 1)
       }
@@ -121,6 +128,7 @@ structurize mat = case segments of
         PV.length mobilityMults,
         2, -- safety
         PV.length passersMg * 2,
+        2, -- doubled pawns
         2, -- bishop pair
         2 -- tempo
       ]
@@ -137,6 +145,7 @@ newTunables =
       (PV.map fromIntegral mobilityMults)
       (fromIntegral safetyMultMg, fromIntegral safetyMultEg)
       (PV.map fromIntegral (passersMg PV.++ passersEg))
+      (fromIntegral doubledPenMg, fromIntegral doubledPenEg)
       (fromIntegral bishopPairMg, fromIntegral bishopPairEg)
       (fromIntegral tempoMg, fromIntegral tempoEg)
 
@@ -152,12 +161,15 @@ tunableFactors game =
         sTunableMobility = mobilityFactors,
         sTunableKingSafety = kingSafetyFactors,
         sTunablePassers = passerFactors,
+        sTunableDoubled = doubledFactors,
         sTunableBishopPair = bishopPairFactors,
         sTunableTempo = tempoBonusFactors
       }
   where
     board = gameBoard game
     pieces = boardPieces board
+    getBB color = ($ pieces) . pieceBitboard . Piece color
+
     mgPhase = fromIntegral (totalMaterialScore board)
     egPhase = 24 - mgPhase
 
@@ -198,6 +210,9 @@ tunableFactors game =
       PV.map (/ 24) $
         PV.map (* mgPhase) passerBaseVec
           PV.++ PV.map (* egPhase) passerBaseVec
+
+    doubledDiff = fromIntegral $ countDoubledPawns (getBB Black Pawn) - countDoubledPawns (getBB White Pawn)
+    doubledFactors = (doubledDiff * mgPhase / 24, doubledDiff * egPhase / 24)
 
     hasPair c = popCount (pieceBitboard (Piece c Bishop) pieces) !>>. 1
     bishopPairDiff = fromIntegral $ hasPair White - hasPair Black
@@ -289,12 +304,12 @@ calculateWorthiness games tunables = PV.fromList worths
         let pieces = boardPieces board
             mgPhase = fromIntegral (totalMaterialScore board) / 24
          in [0 .. 63] >>= \sq -> case getPiece sq pieces of
-          Nothing -> []
-          Just (Piece c p) ->
-            let mask = if c == White then 0 else 56
-                newSq = sq .^. mask
-                idx = fromEnum p * 64 + newSq
-             in [(idx, mgPhase)]
+              Nothing -> []
+              Just (Piece c p) ->
+                let mask = if c == White then 0 else 56
+                    newSq = sq .^. mask
+                    idx = fromEnum p * 64 + newSq
+                 in [(idx, mgPhase)]
     weights = PV.accum (+) (PV.replicate (6 * 64) 0) changes
 
     mpst = sTunableMPST (structurize tunables)

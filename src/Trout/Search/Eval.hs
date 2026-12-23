@@ -3,11 +3,14 @@ module Trout.Search.Eval
     materialScore,
     virtMobile,
     passerRows,
+    countDoubledPawns,
     mobilityMults,
     safetyMultMg,
     safetyMultEg,
     passersMg,
     passersEg,
+    doubledPenMg,
+    doubledPenEg,
     bishopPairMg,
     bishopPairEg,
     tempoMg,
@@ -88,9 +91,8 @@ virtMobile color pieces = popCount movez
     movez = bishopMovesMagic block kingSq .|. rookMovesMagic block kingSq
 {-# INLINEABLE virtMobile #-}
 
--- crude and not fully correct but it doesn't really need to be (?)
 -- returns the number of passed pawns in each row
--- TODO maybe search by-row?
+-- crude and not fully correct but it doesn't really need to be (?)
 passerRows :: Color -> Bitboard -> Bitboard -> [Int]
 passerRows color pawns oppPawns =
   catMaybes $
@@ -135,21 +137,43 @@ passerRows color pawns oppPawns =
       Black -> countTrailingZeros bb
 {-# INLINE passerRows #-}
 
+countDoubledPawns :: Bitboard -> Int
+countDoubledPawns pawns =
+  -- manual loop unrolling, my favorite!
+  popCount pawns
+    - hasPawn fileA
+    - hasPawn fileB
+    - hasPawn fileC
+    - hasPawn fileD
+    - hasPawn fileE
+    - hasPawn fileF
+    - hasPawn fileG
+    - hasPawn fileH
+  where
+    -- bit twiddling hack, if masked has any bits set it returns 1 (0 otherwise)
+    hasPawn col = fromIntegral ((masked .|. -masked) !>>. 63)
+      where
+        masked = pawns .&. col
+{-# INLINE countDoubledPawns #-}
+
 mobilityMults :: PV.Vector Int32
-mobilityMults = PV.fromList [125, 106, 116, 41, 76, 44, 66, 68, 29, 107, 55, 118]
+mobilityMults = PV.fromList [114, 88, 110, 37, 72, 45, 65, 69, 21, 110, 43, 115]
 
 safetyMultMg, safetyMultEg :: Int32
-(safetyMultMg, safetyMultEg) = (53, -5)
+(safetyMultMg, safetyMultEg) = (55, -7)
 
 passersMg, passersEg :: PV.Vector Int32
-passersMg = PV.fromList [0, -196, -181, -151, 223, 811, 405, 0]
-passersEg = PV.fromList [0, 11, 117, 362, 549, 716, -132, 0]
+passersMg = PV.fromList [0, -172, -222, -114, 179, 835, 462, 0]
+passersEg = PV.fromList [0, 20, 109, 328, 584, 731, -193, 0]
+
+doubledPenMg, doubledPenEg :: Int32
+(doubledPenMg, doubledPenEg) = (78, 274)
 
 bishopPairMg, bishopPairEg :: Int32
-(bishopPairMg, bishopPairEg) = (244, 854)
+(bishopPairMg, bishopPairEg) = (238, 806)
 
 tempoMg, tempoEg :: Int32
-(tempoMg, tempoEg) = (58, -6)
+(tempoMg, tempoEg) = (51, -6)
 
 eval :: Board -> Int32
 eval board =
@@ -160,6 +184,7 @@ eval board =
               + mobilityValue
               + scaledKingSafety
               + scaledPasserScore
+              + scaledDoubleDiff
               + scaledBishopPairDiff
           )
   where
@@ -214,6 +239,9 @@ eval board =
     scaledPasserScore =
       mkPasserScore (passerRows White whitePawns blackPawns)
         - mkPasserScore (passerRows Black blackPawns whitePawns)
+
+    doubledDiff = fromIntegral $ countDoubledPawns (getBB Black Pawn) - countDoubledPawns (getBB White Pawn)
+    scaledDoubleDiff = doubledDiff * (mgPhase * doubledPenMg + egPhase * doubledPenEg)
 
     hasPair c = fromIntegral (popCount (pieceBitboard (Piece c Bishop) pieces) !>>. 1)
     bishopPairDiff = hasPair White - hasPair Black

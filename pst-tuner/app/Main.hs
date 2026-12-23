@@ -1,5 +1,6 @@
 module Main (main) where
 
+import Control.Exception (AsyncException (UserInterrupt), handle, throwIO)
 import Data.Bifunctor (first)
 import Data.Functor.Identity (Identity, runIdentity)
 import Data.HashSet qualified as HS
@@ -12,9 +13,8 @@ import Data.Ord (comparing)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
 import Data.Vector.Primitive qualified as PV
-import Numeric.LinearAlgebra (flatten, scale, toLists, matrix)
+import Numeric.LinearAlgebra (scale, toLists)
 import System.Environment (getArgs)
-import System.IO (hPutStrLn, stderr)
 import System.Random (mkStdGen, newStdGen, setStdGen)
 import System.Random.Shuffle (shuffle')
 import Text.Printf (printf)
@@ -73,6 +73,9 @@ formatTunables tunablesMat =
     ++ "eg passers:\n"
     ++ show passersEg
     ++ "\n"
+    ++ "doubled pawns:\n"
+    ++ show doubled
+    ++ "\n"
     ++ "bishop pair:\n"
     ++ show bishop
     ++ "\n"
@@ -113,6 +116,7 @@ formatTunables tunablesMat =
     safeties = roundTup $ sTunableKingSafety sTun
     passersMg = roundAll $ PV.slice 0 8 $ sTunablePassers sTun
     passersEg = roundAll $ PV.slice 8 8 $ sTunablePassers sTun
+    doubled = roundTup $ sTunableDoubled sTun
     bishop = roundTup $ sTunableBishopPair sTun
     tempo = roundTup $ sTunableTempo sTun
 
@@ -221,7 +225,6 @@ main = do
       let startingWorthiness = calculateWorthiness (fst <$> uniqueGames) startingTunables
       let startingNormFac = 100 / startingWorthiness PV.! 0
       let normedStartingWorthiness = PV.map (* startingNormFac) startingWorthiness
-      -- let startingNormFac = 1000 / (sum (concat (toLists (startingTunables ?? (Take 64, All)))) / 48)
       let normedStartingTunables = scale startingNormFac startingTunables
       putStrLn $ formatTunables normedStartingTunables
       printf "worthiness: %s\n" (show normedStartingWorthiness)
@@ -234,31 +237,35 @@ main = do
       testGames <- getSample
       let k = calcSigmoidK startingTunables testGames
       putStrLn $ "k: " ++ show k
-      let keepTuning learningRate prevErr currTunables = do
-            putStrLn $ "previous error: " ++ show prevErr
-            hPutStrLn stderr $ "previous tunables: " ++ show (flatten currTunables)
-            sampledGames <- getSample
-            steppedTunables <-
-              iterate
-                ( \tunM -> do
-                    tun <- tunM
-                    gen <- newStdGen
-                    pure (tuneEpoch (shuffle' sampledGames sampleSize gen) k learningRate tun)
-                )
-                (pure currTunables)
-                !! 15
-            let newErr = calcError steppedTunables testGames k
-            if newErr > prevErr
-              then do
-                let newRate = learningRate * 0.95
-                putStrLn $ "decreasing learning rate, new " ++ show newRate
-                keepTuning newRate newErr steppedTunables
-              else keepTuning learningRate newErr steppedTunables
+      let keepTuning learningRate prevErr currTunables = handle
+            ( \e -> case e of
+                UserInterrupt -> pure currTunables
+                _ -> throwIO e
+            )
+            $ do
+              putStrLn $ "previous error: " ++ show prevErr
+              -- hPutStrLn stderr $ "previous tunables: " ++ show (flatten currTunables)
+              sampledGames <- getSample
+              steppedTunables <-
+                iterate
+                  ( \tunM -> do
+                      tun <- tunM
+                      gen <- newStdGen
+                      pure (tuneEpoch (shuffle' sampledGames sampleSize gen) k learningRate tun)
+                  )
+                  (pure currTunables)
+                  !! 15
+              let newErr = calcError steppedTunables testGames k
+              if newErr > prevErr
+                then do
+                  let newRate = learningRate * 0.90
+                  putStrLn $ "decreasing learning rate, new " ++ show newRate
+                  keepTuning newRate newErr steppedTunables
+                else keepTuning learningRate newErr steppedTunables
       finalTunables <- keepTuning 2000000 (calcError startingTunables testGames k) startingTunables
       let worthiness = calculateWorthiness (fst <$> uniqueGames) finalTunables
       let normFac = 100 / worthiness PV.! 0
       let normedWorthiness = PV.map (* normFac) worthiness
       printf "worthiness: %s\n" (show normedWorthiness)
-      -- let normFac = 1000 / (sum (concat (toLists (finalTunables ?? (Take 64, All)))) / 48)
       let normed = scale normFac finalTunables
       putStrLn $ formatTunables normed
