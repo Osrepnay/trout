@@ -11,7 +11,7 @@ where
 
 import Data.Bits (xor)
 
-newtype Color = Color Int deriving (Eq, Show)
+newtype Color = Color Int deriving Eq
 
 -- unsafe, should be fast though
 instance Enum Color where
@@ -23,6 +23,10 @@ pattern White = Color 0
 pattern Black = Color 1
 
 {-# COMPLETE White, Black #-}
+
+instance Show Color where
+  show White = "White"
+  show Black = "Black"
 
 other :: Color -> Color
 other = toEnum . xor 1 . fromEnum
@@ -54,7 +58,6 @@ instance Enum PieceType where
   toEnum = PieceType
   fromEnum (PieceType p) = p
 
--- TODO replace Color -> PieceType instances with Piece
 data Piece = Piece
   { pieceColor :: !Color,
     pieceType :: !PieceType
