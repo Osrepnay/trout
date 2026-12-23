@@ -66,6 +66,8 @@ instance Storable TTEntry where
     pokeElemOff paddedPtr 0 halfmove
     pokeElemOff paddedPtr 1 depth
 
+-- Maybe: not all entries will be initialized
+-- Int: full 64-bit hash
 instance Storable (Maybe (Int, TTEntry)) where
   sizeOf :: Maybe (Int, TTEntry) -> Int
   sizeOf _ = sizeOf (undefined :: Int) + sizeOf (undefined :: TTEntry)
@@ -89,8 +91,11 @@ instance Storable (Maybe (Int, TTEntry)) where
 
 type IOTranspositionTable = IOVector (Maybe (Int, TTEntry))
 
+-- create a new transposition table of n megabytes
 new :: Int -> IO IOTranspositionTable
-new n = MSV.replicate n Nothing
+new mb = MSV.replicate (1_000_000 * mb `quot` perSize) Nothing
+  where
+    perSize = sizeOf (undefined :: (Maybe (Int, TTEntry)))
 
 clear :: IOTranspositionTable -> IO ()
 clear tt = MSV.set tt Nothing
@@ -98,6 +103,7 @@ clear tt = MSV.set tt Nothing
 toKey :: Int -> Int -> Int
 toKey unkeyed len = fromIntegral ((fromIntegral unkeyed :: Word) `rem` fromIntegral len)
 
+-- force insert without regard for replacement strategy
 basicInsert :: Board -> TTEntry -> IOTranspositionTable -> IO ()
 basicInsert board entry vec =
   MSV.write

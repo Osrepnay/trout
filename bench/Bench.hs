@@ -5,10 +5,8 @@ import Control.Monad.Trans.Reader (runReaderT)
 import Criterion.Main
 import Data.Int (Int16, Int32)
 import Data.Maybe
-import Foreign.Storable (sizeOf)
 import Trout.Game
 import Trout.Search
-import Trout.Search.TranspositionTable (TTEntry)
 
 instance NFData SearchEnv where
   rnf !_ = ()
@@ -25,7 +23,7 @@ main = do
     ]
 
 createEnv :: IO SearchEnv
-createEnv = newEnv (16000000 `quot` sizeOf (undefined :: TTEntry))
+createEnv = newEnv 16
 
 bestMoveWrapper :: Int16 -> Game -> SearchEnv -> IO Int32
 bestMoveWrapper depth game searchEnv =

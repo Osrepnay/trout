@@ -17,7 +17,6 @@ import Data.Function ((&))
 import Data.Functor (($>))
 import Data.Int (Int16)
 import Data.Maybe (fromMaybe)
-import Foreign.Storable (sizeOf)
 import System.IO (hFlush, hPutStrLn, stderr, stdout)
 import Text.Printf (hPrintf, printf)
 import Text.Read (readEither)
@@ -37,7 +36,6 @@ import Trout.Game.Move
   )
 import Trout.Piece (Color (..))
 import Trout.Search (EngineMessage (..), OutOfTime, SearchEnv, TimeLimit (..), clearEnv, iterativeDeepening, newEnv, refreshEnv)
-import Trout.Search.TranspositionTable (TTEntry)
 import Trout.Uci.Parse
   ( CommGoArg (..),
     CommPositionInit (..),
@@ -54,12 +52,9 @@ data UciState = UciState
     uciSearchEnv :: SearchEnv
   }
 
-calcNumEntries :: Int -> Int
-calcNumEntries hashMB = hashMB * 1000000 `quot` sizeOf (undefined :: TTEntry)
-
 newUciState :: IO UciState
 newUciState = do
-  env <- newEnv (calcNumEntries 16)
+  env <- newEnv 16
   pure
     UciState
       { uciGame = startingGame,
@@ -72,7 +67,7 @@ newUciState = do
 modUciStateHash :: Int -> UciState -> IO UciState
 modUciStateHash hashMB state = do
   let boundedHash = max 1 hashMB
-  newSearchEnv <- newEnv (calcNumEntries boundedHash)
+  newSearchEnv <- newEnv boundedHash
   pure $ state {uciSearchEnv = newSearchEnv}
 
 data PlayerTime = PlayerTime

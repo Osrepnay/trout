@@ -143,8 +143,8 @@ getStartTime :: ReaderT SearchEnv IO Word64
 getStartTime = ask >>= lift . readIORef . sEnvStartTime
 
 newEnv :: Int -> IO SearchEnv
-newEnv n = do
-  tt <- TT.new n
+newEnv mb = do
+  tt <- TT.new mb
   history <- newHistTable
   nodes <- newIORef 0
   startRef <- newIORef 0
