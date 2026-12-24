@@ -19,7 +19,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Exception (Exception, throwIO)
-import Control.Monad (guard, join, when)
+import Control.Monad (guard, join, when, unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Maybe (MaybeT (MaybeT), hoistMaybe, runMaybeT)
 import Control.Monad.Trans.Reader (ReaderT, ask)
@@ -390,7 +390,7 @@ sortMoves board stack moves = do
       MaybeT tryHist <|> hoistMaybe trySEE
   pure $ ((TTScore,) <$> ttMoves) ++ rest
 
--- parameter-changing zone (it's just check extensions for now)
+-- parameter-changing zone
 search :: SearchState -> ReaderT SearchEnv IO (Int32, [Move])
 search
   ss@SearchState
@@ -409,16 +409,64 @@ search
     maybeEntry <- lift $ TT.lookup board tt
     let iir = if depth >= 5 && isNothing maybeEntry then (-1) else 0
 
+    -- singular extensions:
+    -- If we have a decent tt move stored, run searchInner with
+    -- null-window bounds slightly lower than the tt score.
+    -- If the search still fails low (all the other moves are indeed bad),
+    -- extend the singular move.
+    singularExt <- case maybeEntry of
+      Nothing -> pure 0
+      Just TTEntry {entryMove, entryScore, entryDepth} ->
+        if depth >= 8
+          && entryMove /= NullMove
+          -- with an all-node (upper-bound), it's possible that all moves are
+          -- bad (passing singular search), so might end up extending a move
+          -- that isn't significantly better than its siblings
+          && nodeResType entryScore /= AllNode
+          && entryDepth >= depth - 3
+          then do
+            let singularBeta = nodeResScore entryScore - fromIntegral depth * 4
+            (singularScore, _singularPV) <-
+              searchInner
+                currentlyChecked
+                maybeEntry
+                entryMove
+                0
+                ss
+                  { sStateDepth = depth `quot` 2,
+                    sStateAlpha = singularBeta - 1,
+                    sStateBeta = singularBeta,
+                    sStatePV = False
+                  }
+            -- fail-low, non-singular moves are bad
+            if singularScore <= singularBeta - 1
+              then pure 1
+              else pure 0
+          else pure 0
+
     let newDepth = depth + checkExt + iir
-    searchInner currentlyChecked maybeEntry ss {sStateDepth = newDepth}
+    searchInner
+      currentlyChecked
+      maybeEntry
+      NullMove
+      singularExt
+      ss {sStateDepth = newDepth}
     where
       board = gameBoard game
 {-# INLINE search #-}
 
-searchInner :: Bool -> Maybe TTEntry -> SearchState -> ReaderT SearchEnv IO (Int32, [Move])
+searchInner ::
+  Bool ->
+  Maybe TTEntry ->
+  Move ->
+  Int16 ->
+  SearchState ->
+  ReaderT SearchEnv IO (Int32, [Move])
 searchInner
   currentlyChecked
   maybeEntry
+  ignoreMove -- ignore singular moves in singular extension search
+  ttMoveExtension -- caused by result of singular extension search
   SearchState
     { sStateDepth = !depth,
       sStatePly = !ply,
@@ -455,7 +503,8 @@ searchInner
             let move = fromMaybe NullMove (listToMaybe pvLine)
             let nodeResult = mkNodeResult alpha beta score
             let newEntry = TTEntry nodeResult move (gameHalfmove game) depth
-            lift $ TT.insert board newEntry tt
+            -- don't store in singular moves, the move is inaccurate
+            unless inSingular $ lift $ TT.insert board newEntry tt
             if nodeResType nodeResult /= CutNode
               then pure (score, pvLine)
               else pure (score, [])
@@ -476,6 +525,10 @@ searchInner
             else staticEval
         Nothing -> staticEval
 
+      -- singular search does weird things,
+      -- disable some features based on this flag
+      inSingular = ignoreMove /= NullMove
+
       pruneTT :: Maybe Int32
       pruneTT = do
         TTEntry
@@ -484,7 +537,8 @@ searchInner
             entryDepth = d
           } <-
           maybeEntry
-        if not isPV
+        if not inSingular
+          && not isPV
           && d >= depth
           && nodeUsable alpha beta res
           -- sanity check in case of full hash collision
@@ -494,7 +548,8 @@ searchInner
 
       pruneRFP :: Maybe Int32
       pruneRFP
-        | not isPV
+        | not inSingular
+            && not isPV
             && depth <= 6
             && correctedEval >= beta + rfpMargin
             && not currentlyChecked =
@@ -508,7 +563,8 @@ searchInner
 
       pruneRazor :: ReaderT SearchEnv IO (Maybe Int32)
       pruneRazor
-        | not isPV
+        | not inSingular
+            && not isPV
             && not (scoreIsMate alpha)
             && correctedEval + razorMargin <= alpha = do
             quieScore <- quieSearch alpha beta game
@@ -521,7 +577,8 @@ searchInner
 
       pruneNMP :: ReaderT SearchEnv IO (Maybe Int32)
       pruneNMP
-        | not isPV
+        | not inSingular
+            && not isPV
             && materialScore game >= 1
             && correctedEval >= beta =
             case makeMove game NullMove of
@@ -564,17 +621,24 @@ searchInner
         ReaderT SearchEnv IO (Int32, [Move])
       go _ [] _ best = case best of
         Nothing ->
-          if currentlyChecked
-            -- penalize longer checkmates
-            then pure (lossWorth + fromIntegral (gameHalfmove game), [])
-            else pure (drawWorth, [])
+          if inSingular -- in case tt move is the only legal move
+            then pure (alpha, [])
+            else
+              if currentlyChecked
+                -- penalize longer checkmates
+                then pure (lossWorth + fromIntegral (gameHalfmove game), [])
+                else pure (drawWorth, [])
         Just bestRes -> pure bestRes
       go nth moves failedQuiets best
-        | doLMP || doFutilityPruning || doSEEPruning =
+        | doLMP || doFutilityPruning || doSEEPruning || ignoreMove == move =
             go (nth + 1) movesRest failedQuiets best
         | otherwise = case makeMove game move of
             Nothing -> go nth movesRest failedQuiets best
             Just moveMade -> do
+              let newDepth =
+                    depth
+                      - 1
+                      + if moveScore == TTScore then ttMoveExtension else 0
               let newStack = StackEntry checkedEval (Just $! moveHistIdx) : stack
               -- the search can still be a null-window if a/b started that way
               let searchHelper d addNullWindow =
@@ -609,7 +673,7 @@ searchInner
               let reducedNWScore =
                     if nth > 0 && lmrReduction > 0
                       then
-                        searchHelper (depth - 1 - lmrReduction) True <&> \s ->
+                        searchHelper (newDepth - lmrReduction) True <&> \s ->
                           if fst s > trueAlpha
                             then Nothing
                             else Just s
@@ -617,14 +681,14 @@ searchInner
               let nwScore =
                     if nth > 0 && isPV
                       then
-                        searchHelper (depth - 1) True <&> \s ->
+                        searchHelper newDepth True <&> \s ->
                           if fst s > trueAlpha
                             then Nothing
                             else Just s
                       else pure Nothing
               (score, pvLine) <-
                 runMaybeT (MaybeT reducedNWScore <|> MaybeT nwScore)
-                  >>= maybe (searchHelper (depth - 1) False) pure
+                  >>= maybe (searchHelper newDepth False) pure
 
               if score >= beta
                 then do
@@ -665,8 +729,8 @@ searchInner
           -- late move pruning
           doLMP =
             not isPV
-              && isQuiet
               && hasUsableMove
+              && isQuiet
               && nth > lmpLimit
 
           -- futility pruning
