@@ -244,21 +244,18 @@ eval board =
         + pst (getBB White King) King 0
         - pst (getBB Black King) King 56
 
+    mobilityPiece p =
+      fromIntegral (mobility board (Piece White p) - mobility board (Piece Black p))
+        * ( mobilityMults `PV.unsafeIndex` (fromEnum p * 2) * mgPhase
+              + mobilityMults `PV.unsafeIndex` (fromEnum p * 2 + 1) * egPhase
+          )
     mobilityValue =
-      sum
-        [ (mgMult * mgPhase + egMult * egPhase)
-            * fromIntegral (colorSign c)
-            * fromIntegral (mobility board (Piece c p))
-        | c <- [White, Black],
-          (p, mgMult, egMult) <-
-            [ (Pawn, mobilityMults `PV.unsafeIndex` 0, mobilityMults `PV.unsafeIndex` 1),
-              (Knight, mobilityMults `PV.unsafeIndex` 2, mobilityMults `PV.unsafeIndex` 3),
-              (Bishop, mobilityMults `PV.unsafeIndex` 4, mobilityMults `PV.unsafeIndex` 5),
-              (Rook, mobilityMults `PV.unsafeIndex` 6, mobilityMults `PV.unsafeIndex` 7),
-              (Queen, mobilityMults `PV.unsafeIndex` 8, mobilityMults `PV.unsafeIndex` 9),
-              (King, mobilityMults `PV.unsafeIndex` 10, mobilityMults `PV.unsafeIndex` 11)
-            ]
-        ]
+      mobilityPiece Pawn
+        + mobilityPiece Knight
+        + mobilityPiece Bishop
+        + mobilityPiece Rook
+        + mobilityPiece Queen
+        + mobilityPiece King
 
     kingSafety = virtMobile Black pieces - virtMobile White pieces
     scaledKingSafety = fromIntegral kingSafety * (mgPhase * safetyMultMg + egPhase * safetyMultEg)
