@@ -19,7 +19,7 @@ where
 
 import Control.Applicative ((<|>))
 import Control.Exception (Exception, throwIO)
-import Control.Monad (guard, join, when, unless)
+import Control.Monad (guard, join, unless, when)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Maybe (MaybeT (MaybeT), hoistMaybe, runMaybeT)
 import Control.Monad.Trans.Reader (ReaderT, ask)
@@ -728,8 +728,7 @@ searchInner
 
           -- late move pruning
           doLMP =
-            not isPV
-              && hasUsableMove
+            hasUsableMove
               && isQuiet
               && nth > lmpLimit
 
@@ -737,7 +736,6 @@ searchInner
           doFutilityPruning =
             isQuiet
               && hasUsableMove
-              && not isPV
               && depth <= 7
               && correctedEval + 480 + fromIntegral depth * 120 <= alpha
               && not currentlyChecked

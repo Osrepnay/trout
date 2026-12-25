@@ -47,47 +47,33 @@ mutable stack (slower)
 retry improving heuristic (good?)
 history pruning (mid)
 allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely (gain, ~20)
+losing captures before quiets (bad)
 
 todo
-bail aspiration
 tt replacement fiddling
-switch to 14 bitboard pieces format
-see pruning (pzchessbot inspo)
 quiescence checkmate detection
 quadratic futility
 stronger eval
 multicut
-make tuner support epd based pgns
-clean up tuner, allow multiple learning rates
 momentum in sgd
-put bitboards in vector
 continue killer fiddling; test long of localize killers, killer count, history leniency
 nmp restrict double
 remove all ask's (modularize searchenv)
 test SEE
-losing captures before quiets
 avoid SEE until necessary in quiescence
 neutral captures in front of killers again
 filter "best move is capture" and checked positions from pst tuning
-actual data type for move scoring (test perf)
 pawn structure
 pvs beta cutoff (pzchessbot)
 proper mate output
-qsearch nullwindow
 
 rewrite fixes (??)
 
 fix drawing implementation (only count 2-move repetition if both were in search tree?)
-what to do if pv fails low?
-tweak/remove history decay, don't clear killers
-don't cutoff in pv node
 keep old move in tt replacement
 make see use psqts?
-weighted average for pieceWorth
 adaptive pieceWorth
-fix aspiration windows for mate scores (minor i think because exponential)
 more history penaltying (on alpha raise, lmp)
-nmp depth guard, again
 
 incremental everything
 megaparsec/text
@@ -100,3 +86,4 @@ verify foldl' s (fusion)
 recheck storable instances
 correct for full hash collisions
 fix tuner oom
+prune more on expected cut nodes
