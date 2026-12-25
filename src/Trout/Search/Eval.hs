@@ -207,7 +207,6 @@ eval board =
         + pst (getBB White King) King 0
         - pst (getBB Black King) King 56
 
-    -- TODO get rid of quot
     mobilityValue =
       sum
         [ (mgMult * mgPhase + egMult * egPhase)
