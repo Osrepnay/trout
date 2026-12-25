@@ -6,7 +6,6 @@ module Trout.Game
     isDrawn,
     allMoves,
     allUnquiets,
-    mobility,
     squareAttackers,
     inCheck,
     makeMove,
@@ -33,9 +32,6 @@ import Data.Vector.Primitive qualified as PV
 import Trout.Bitboard
   ( fileA,
     fileH,
-    foldSqs,
-    rank3,
-    rank6,
     toSqs,
   )
 import Trout.Game.Board
@@ -186,38 +182,6 @@ allUnquiets (Board pieces _ enPassant turn _) =
     myBlock = colorOccupancy turn pieces
     pieceBB = ($ pieces) . pieceBitboard . Piece turn
     moveSqs mover = mapOnes (mover block myBlock)
-
--- these all pretend players can capture their own pieces because that's good for protection
--- it's untested if this is actually better though
--- it's definitely easier
-mobility :: Board -> Piece -> Int
-mobility (Board {boardPieces = pieces}) (Piece color pieceType) = case pieceType of
-  -- no en passant, a lot of complexity for not much benefit
-  Pawn -> case color of
-    White ->
-      let normals = pieceBB !<<. 8 .&. complement block
-          doubles = (normals .&. rank3) !<<. 8 .&. complement block
-          leftCaptures = (pieceBB .&. complement fileA) !<<. 7 .&. block
-          rightCaptures = (pieceBB .&. complement fileH) !<<. 9 .&. block
-       in popCount (normals .|. doubles) + popCount leftCaptures + popCount rightCaptures
-    Black ->
-      let normals = pieceBB !>>. 8 .&. complement block
-          doubles = (normals .&. rank6) !>>. 8 .&. complement block
-          leftCaptures = (pieceBB .&. complement fileA) !>>. 9 .&. block
-          rightCaptures = (pieceBB .&. complement fileH) !>>. 7 .&. block
-       in popCount (normals .|. doubles) + popCount leftCaptures + popCount rightCaptures
-  Knight -> foldSqs (\a sq -> a + popCount (knightTable ! sq)) 0 pieceBB
-  Bishop -> foldSqs (\a sq -> a + popCount (bishopMovesMagic block sq)) 0 pieceBB
-  Rook -> foldSqs (\a sq -> a + popCount (rookMovesMagic block sq)) 0 pieceBB
-  Queen ->
-    foldSqs
-      (\a sq -> a + popCount (bishopMovesMagic block sq .|. rookMovesMagic block sq))
-      0
-      pieceBB
-  King -> foldSqs (\a sq -> a + popCount (kingTable ! sq)) 0 pieceBB
-  where
-    block = occupancy pieces
-    pieceBB = pieceBitboard (Piece color pieceType) pieces
 
 -- smallest first, for SEE
 squareAttackers :: Color -> Pieces -> Int -> [Int]

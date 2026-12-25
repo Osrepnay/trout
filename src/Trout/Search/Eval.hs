@@ -20,9 +20,11 @@ module Trout.Search.Eval
 where
 
 import Data.Bits
-  ( countLeadingZeros,
+  ( complement,
+    countLeadingZeros,
     countTrailingZeros,
     popCount,
+    (!<<.),
     (!>>.),
     (.&.),
     (.|.),
@@ -40,6 +42,7 @@ import Trout.Bitboard
     fileF,
     fileG,
     fileH,
+    foldSqs,
     rank1,
     rank2,
     rank3,
@@ -49,8 +52,9 @@ import Trout.Bitboard
     rank7,
     rank8,
   )
-import Trout.Game (Game (..), mobility)
-import Trout.Game.Board (Board (..), Pieces, colorOccupancy, pieceBitboard, pieceTypeBitboard)
+import Trout.Game (Game (..))
+import Trout.Game.Board (Board (..), Pieces, colorOccupancy, occupancy, pieceBitboard, pieceTypeBitboard)
+import Trout.Game.MoveGen (kingTable, knightTable)
 import Trout.Game.MoveGen.Sliding.Magic (bishopMovesMagic, rookMovesMagic)
 import Trout.Piece (Color (..), Piece (..), PieceType (..), colorSign)
 import Trout.Search.PieceSquareTables (pstEval)
@@ -82,6 +86,39 @@ materialScore game =
     turn = boardTurn board
 {-# INLINEABLE materialScore #-}
 
+-- these all pretend players can capture their own pieces because that's good for protection
+-- it's untested if this is actually better though
+-- it's definitely easier
+mobility :: Board -> Piece -> Int
+mobility (Board {boardPieces = pieces}) (Piece color pieceType) = case pieceType of
+  -- no en passant, a lot of complexity for not much benefit
+  Pawn -> case color of
+    White ->
+      let normals = pieceBB !<<. 8 .&. complement block
+          doubles = (normals .&. rank3) !<<. 8 .&. complement block
+          leftCaptures = (pieceBB .&. complement fileA) !<<. 7 .&. block
+          rightCaptures = (pieceBB .&. complement fileH) !<<. 9 .&. block
+       in popCount (normals .|. doubles) + popCount leftCaptures + popCount rightCaptures
+    Black ->
+      let normals = pieceBB !>>. 8 .&. complement block
+          doubles = (normals .&. rank6) !>>. 8 .&. complement block
+          leftCaptures = (pieceBB .&. complement fileA) !>>. 9 .&. block
+          rightCaptures = (pieceBB .&. complement fileH) !>>. 7 .&. block
+       in popCount (normals .|. doubles) + popCount leftCaptures + popCount rightCaptures
+  Knight -> foldSqs (\a sq -> a + popCount (knightTable `PV.unsafeIndex` sq)) 0 pieceBB
+  Bishop -> foldSqs (\a sq -> a + popCount (bishopMovesMagic block sq)) 0 pieceBB
+  Rook -> foldSqs (\a sq -> a + popCount (rookMovesMagic block sq)) 0 pieceBB
+  Queen ->
+    foldSqs
+      (\a sq -> a + popCount (bishopMovesMagic block sq .|. rookMovesMagic block sq))
+      0
+      pieceBB
+  King -> foldSqs (\a sq -> a + popCount (kingTable `PV.unsafeIndex` sq)) 0 pieceBB
+  where
+    block = occupancy pieces
+    pieceBB = pieceBitboard (Piece color pieceType) pieces
+{-# NOINLINE mobility #-}
+
 virtMobile :: Color -> Pieces -> Int
 virtMobile color pieces = popCount movez
   where
@@ -89,7 +126,7 @@ virtMobile color pieces = popCount movez
     king = pieceBitboard (Piece color King) pieces
     kingSq = countTrailingZeros king
     movez = bishopMovesMagic block kingSq .|. rookMovesMagic block kingSq
-{-# INLINEABLE virtMobile #-}
+{-# INLINE virtMobile #-}
 
 -- returns the number of passed pawns in each row
 -- crude and not fully correct but it doesn't really need to be (?)
