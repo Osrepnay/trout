@@ -4,6 +4,7 @@ module Trout.Search.Eval
     virtMobile,
     passerRows,
     countDoubledPawns,
+    mobility,
     mobilityMults,
     safetyMultMg,
     safetyMultEg,

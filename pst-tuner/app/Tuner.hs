@@ -21,7 +21,7 @@ import Data.List (foldl1', scanl')
 import Data.Vector.Primitive qualified as PV
 import GHC.Conc (numCapabilities)
 import Numeric.LinearAlgebra (Matrix, matrix, scale, sumElements, toLists)
-import Trout.Game (Game (..), mobility)
+import Trout.Game (Game (..))
 import Trout.Game.Board (Board (..), getPiece, pieceBitboard)
 import Trout.Piece (Color (..), Piece (..), PieceType (..), colorSign)
 import Trout.Search.Eval
@@ -30,6 +30,7 @@ import Trout.Search.Eval
     countDoubledPawns,
     doubledPenEg,
     doubledPenMg,
+    mobility,
     mobilityMults,
     passerRows,
     passersEg,
