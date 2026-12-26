@@ -514,9 +514,10 @@ searchInner
 
       staticEval = eval board
       checkedEval = if currentlyChecked then Nothing else Just $! staticEval
-      improving = case join (sEntryEval <$> stack !? 1 <|> sEntryEval <$> stack !? 3) of
-        Nothing -> False
-        Just oldEval -> staticEval > oldEval
+      improving = fromMaybe False $ do
+        oldEval <- (stack !? 1 <|> stack !? 3) >>= sEntryEval
+        currEval <- checkedEval
+        pure $ currEval > oldEval
 
       correctedEval = case maybeEntry of
         Just TTEntry {entryScore} ->

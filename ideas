@@ -48,6 +48,8 @@ retry improving heuristic (good?)
 history pruning (mid)
 allow partial tt cutoff, i.e. adjust alpha/beta if it doesn't trip a cutoff completely (gain, ~20)
 losing captures before quiets (bad)
+improving check guard (1.5 elo after 6.6k games, nonregression)
+correct static eval with tt in qsearch (6 elo)
 
 todo
 tt replacement fiddling
