@@ -262,15 +262,22 @@ quieSearch !alpha !beta !game = do
   incNodecount
 
   (SearchEnv {sEnvTT = tt}) <- ask
-  maybeRes <- lift $ fmap entryScore <$> TT.lookup board tt
+  maybeEntry <- lift $ TT.lookup board tt
+  let correctedEval = case maybeEntry of
+        Just TTEntry {entryScore} ->
+          if nodeUsable staticEval staticEval entryScore
+            then nodeResScore entryScore
+            else staticEval
+        Nothing -> staticEval
+  let maybeRes = entryScore <$> maybeEntry
   case maybeRes >>= \s -> if nodeUsable alpha beta s then Just s else Nothing of
     Just s -> pure (nodeResScore s)
     Nothing ->
-      if staticEval >= beta
-        then pure staticEval
+      if correctedEval >= beta
+        then pure correctedEval
         else
           go
-            staticEval
+            correctedEval
             ( sortBy (flip (compare `on` fst)) $
                 filter
                   ((>= 0) . fst)
